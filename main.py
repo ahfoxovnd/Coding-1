@@ -402,7 +402,16 @@ class App(tk.Tk):
             for comp in c.get("breakdown", []):
                 sign = "+" if comp["value"] >= 0 else ""
                 lines.append(f"  · {comp['label']}: {sign}{comp['value']}점")
+                if "conditional_probability" in comp:
+                    lines.append(
+                        f"    조건 할인: 원래 {comp['gross_value']:g}점 x "
+                        f"예상 충족 확률 "
+                        f"{comp['conditional_probability'] * 100:.0f}% = "
+                        f"{comp['value']:g}점 "
+                        f"({comp['discount_value']:g}점)")
             for note in c.get("notes", []):
+                if note.startswith("조건 할인:"):
+                    continue  # 위 구성요소 줄에 이미 표시함
                 lines.append(f"  ※ {note}")
             lines.append(f"  인식 문구: {c['raw']}")
         if result["items"]:

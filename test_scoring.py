@@ -74,12 +74,30 @@ r4 = scoring.analyze_screen_text(cfg, td, text4, stage=2, tier="prismatic")
 assert r4["tier"] == "gold", r4  # 이름 등록부가 설명 속 프리즘·골드보다 우선
 c4 = {x["name"]: x for x in r4["candidates"]}
 assert c4["뻗어가는 뿌리"]["value"] == 28.5 and c4["뻗어가는 뿌리"]["diff"] == 13.5, c4
-# 챔피언 4명(4) + 조건부 경험치 3 x 예상 8회(24) = 28, 골드 기준 15보다 +13
-assert c4["어수선한 마음"]["value"] == 28 and c4["어수선한 마음"]["diff"] == 13, c4
+# 챔피언 4명(4) + 조건부 경험치 원래 3 x 기회 8회(24)에
+# 대기석 가득 예상 충족 확률 60%를 곱한 14.4 = 18.4, 골드 기준 15보다 +3.4
+assert c4["어수선한 마음"]["value"] == 18.4 and c4["어수선한 마음"]["diff"] == 3.4, c4
 assert any("조건" in b["label"] for b in c4["어수선한 마음"]["breakdown"])
+_xp = [b for b in c4["어수선한 마음"]["breakdown"]
+       if "conditional_probability" in b][0]
+assert _xp["gross_value"] == 24 and _xp["value"] == 14.4, _xp
+assert _xp["conditional_probability"] == 0.6 and _xp["discount_value"] == -9.6, _xp
+# 조건 할인 계수: 조건 종류별 예상 충족 확률
+assert scoring.condition_probability(cfg, "대기석이 가득 찼다면") == 0.6
+assert scoring.condition_probability(cfg, "승리하면") == 0.5
+assert scoring.condition_probability(cfg, "전투 종료 시") == 0.85
+assert scoring.condition_probability(cfg, "즉시 획득합니다") is None
+# 조건부 골드·전투 효과도 할인된다 (무조건이면 그대로)
+_r = scoring.analyze_screen_text(cfg, td, "2-1\n승리하면 10골드를 획득합니다.")
+assert _r["candidates"][0]["value"] == 5, _r
+_r = scoring.analyze_screen_text(cfg, td, "2-1\n승리하면 팀 전체 공격력 20% 증가")
+assert _r["candidates"][0]["value"] == 10, _r
+_r = scoring.analyze_screen_text(cfg, td, "2-1\n팀 전체 공격력 20% 증가")
+assert _r["candidates"][0]["value"] == 20, _r
 # 카드 자체는 골드(기준 15), 획득 프리즘 평균 25 - 8골드 = 17, +2 이득
 assert c4["무작위 상자 II"]["tier"] == "gold" and c4["무작위 상자 II"]["avg"] == 15, c4
 assert c4["무작위 상자 II"]["value"] == 17 and c4["무작위 상자 II"]["diff"] == 2, c4
+assert c4["무작위 상자 II"]["meta_tier"] == "S", c4
 assert [b["value"] for b in c4["무작위 상자 II"]["breakdown"]] == [25, -8]
 
 print("모든 테스트 통과")

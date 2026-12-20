@@ -33,9 +33,22 @@ DEFAULT_CONFIG = {
     "emblem_gold": 15,
     "delayed_factor": 0.9,          # 나중에 받는 보상의 할인율
     "champion_gold_per_cost": 1,    # 1단계 챔피언 1명 = 상점가 1골드
-    # 조건부 반복 효과(예: 대기석 가득 시 경험치)가 실제로 터질 것으로 보는 횟수.
-    # 매 전투 충족이 아니고 후반엔 가치가 떨어져 보수적으로 잡은 추정이다.
+    # 조건부 반복 효과(예: 대기석 가득 시 경험치)가 터질 기회가 되는 횟수.
+    # 여기에 아래 예상 충족 확률을 곱해 조건 할인을 적용한다. 조건이 붙은
+    # 효과를 무조건 효과와 같은 값으로 치면 점수가 과대평가되기 때문이다.
     "conditional_expected_triggers": {"2": 8, "3": 6, "4": 4},
+    # 조건 할인: 조건부 효과의 원래 가치 x 예상 충족 확률.
+    # 전부 추정치이며 patch_data.json에서 조정할 수 있다.
+    "conditional_probability": {
+        "default": 0.7,     # 그 외 조건(한다면/경우 등)
+        "timing": 0.85,     # 종료 시/마다 같은 시점 조건만 있는 경우
+        "bench_full": 0.6,  # 대기석 가득 (자리·기회비용이 듦)
+        "win": 0.5,         # 승리 시
+        "loss": 0.6,        # 패배 시
+        "kill": 0.6,        # 처치 시
+        "survive": 0.6,     # 살아남으면
+        "streak": 0.5,      # 연승/연패 유지 시
+    },
     "random_augment_factor": 1.0,   # 무작위 증강 = 그 등급 평균값 x 이 계수
     "auto_scan": True,
     "scan_interval_sec": 2.5,
@@ -251,7 +264,58 @@ def extract_numbers(text):
 
 
 CONDITION_WORDS = ("다면", "경우", "가득", "종료 시", "종료시", "마다",
-                   "전투 후", "전투후", "승리", "패배", "처치", "살아남")
+                   "전투 후", "전투후", "승리", "패배", "처치", "살아남",
+                   "연승", "연패")
+
+# 시점만 정해진 조건(종료 시/마다)은 거의 매번 오므로 할인 폭이 작다.
+_TIMING_WORDS = ("종료 시", "종료시", "마다", "전투 후", "전투후")
+_CONDITION_KINDS = (
+    ("bench_full", ("가득",)),
+    ("streak", ("연승", "연패")),
+    ("win", ("승리",)),
+    ("loss", ("패배",)),
+    ("kill", ("처치",)),
+    ("survive", ("살아남",)),
+)
+
+
+def condition_probability(cfg, clause):
+    """문구에 붙은 조건의 예상 충족 확률을 돌려준다. 조건이 없으면 None."""
+    clause = clause or ""
+    probs = cfg.get("conditional_probability",
+                    DEFAULT_CONFIG["conditional_probability"])
+    for kind, words in _CONDITION_KINDS:
+        if any(w in clause for w in words):
+            return probs.get(kind, probs.get("default", 0.7))
+    if any(w in clause for w in ("다면", "경우", "하면", "때마다")):
+        return probs.get("default", 0.7)
+    if any(w in clause for w in _TIMING_WORDS):
+        return probs.get("timing", 0.85)
+    return None
+
+
+def apply_condition_discount(comp, clause, cfg):
+    """조건부 구성요소에 조건 할인(예상 충족 확률)을 적용한다.
+
+    원래 가치(gross_value)와 할인분(discount_value, 음수)을 함께 남겨
+    오버레이가 '원래 X점 x 충족 확률 60% = Y점 (-Z점)'으로 보여줄 수 있게 한다.
+    """
+    p = condition_probability(cfg, clause)
+    if p is None or p >= 1:
+        return comp
+    gross = comp["value"]
+    value = round(gross * p, 1)
+    comp = dict(comp)
+    comp["value"] = value
+    comp["gross_value"] = gross
+    comp["conditional_probability"] = p
+    comp["discount_value"] = round(value - gross, 1)
+    comp["label"] = f"{comp['label']} · 조건 할인 {p * 100:.0f}%"
+    note = f"조건 할인: 원래 {gross:g}점 x 예상 충족 확률 {p * 100:.0f}% " \
+           f"= {value:g}점 ({comp['discount_value']:g}점). " \
+           "조건을 못 채우면 0이다."
+    comp["note"] = f"{comp['note']} {note}" if comp.get("note") else note
+    return comp
 
 
 def _clauses(t):
@@ -276,9 +340,12 @@ def parse_components(text, cfg, stage, tier):
         if re.search(word + r"\s*증강[^.]{0,12}(얻|획득|받)", t):
             avg = averages(cfg, stage, gtier)["money_gold"]
             val = round(avg * cfg.get("random_augment_factor", 1.0), 1)
-            comps.append({"label": f"무작위 {word} 증강 획득(평균값)",
-                          "value": val,
-                          "note": "실제로 뽑히는 증강에 따라 달라짐"})
+            clause = next((c for c in _clauses(t)
+                           if word + " 증강" in c.replace("  ", " ")), t)
+            comps.append(apply_condition_discount(
+                {"label": f"무작위 {word} 증강 획득(평균값)",
+                 "value": val,
+                 "note": "실제로 뽑히는 증강에 따라 달라짐"}, clause, cfg))
             break
 
     # 상징(엠블럼): 즉시 + 지연 지급 구분
@@ -287,8 +354,10 @@ def parse_components(text, cfg, stage, tier):
     m = re.search(r"상징\s*(\d+)\s*개", t)
     if m:
         n = int(m.group(1))
-        comps.append({"label": f"무작위 상징 {n}개",
-                      "value": round(n * emblem_gold, 1)})
+        clause = next((c for c in _clauses(t) if "상징" in c), "")
+        comps.append(apply_condition_discount(
+            {"label": f"무작위 상징 {n}개",
+             "value": round(n * emblem_gold, 1)}, clause, cfg))
         m2 = re.search(r"전투\s*\d+\s*회\s*후\s*(\d+)\s*개\s*더", t)
         if m2:
             n2 = int(m2.group(1))
@@ -298,19 +367,26 @@ def parse_components(text, cfg, stage, tier):
     # 챔피언 지급: 단계 x 명수 = 상점가 환산
     for m in re.finditer(r"(\d+)\s*단계\s*챔피언\s*(\d+)\s*명", t):
         cost, n = int(m.group(1)), int(m.group(2))
-        comps.append({"label": f"{cost}단계 챔피언 {n}명",
-                      "value": cost * n * cfg.get("champion_gold_per_cost", 1)})
+        clause = next((c for c in _clauses(t)
+                       if f"{cost}단계" in c.replace(" ", "")
+                       or "챔피언" in c and "획득" in c), "")
+        comps.append(apply_condition_discount(
+            {"label": f"{cost}단계 챔피언 {n}명",
+             "value": cost * n * cfg.get("champion_gold_per_cost", 1)},
+            clause, cfg))
 
     # 골드 획득/손실 (증강 획득 문구의 등급 단어와 겹치지 않게 숫자+골드만)
     for clause in _clauses(t):
         for m in re.finditer(r"(\d+(?:\.\d+)?)\s*골드", clause):
             amount = float(m.group(1))
             if re.search(r"잃|소모|지불|차감", clause):
-                comps.append({"label": f"{amount:g}골드 손실",
-                              "value": -amount})
+                comps.append(apply_condition_discount(
+                    {"label": f"{amount:g}골드 손실", "value": -amount},
+                    clause, cfg))
             elif re.search(r"획득|얻|받|증가", clause):
-                comps.append({"label": f"{amount:g}골드 획득",
-                              "value": amount})
+                comps.append(apply_condition_discount(
+                    {"label": f"{amount:g}골드 획득", "value": amount},
+                    clause, cfg))
 
     # 경험치: 조건부 반복 vs 즉시
     for clause in _clauses(t):
@@ -320,10 +396,11 @@ def parse_components(text, cfg, stage, tier):
             continue
         xp = float(m.group(1))
         if any(w in clause for w in CONDITION_WORDS):
-            comps.append({
-                "label": f"조건 충족 시 경험치 {xp:g} (예상 {triggers}회)",
-                "value": round(xp * triggers * cfg["xp_gold_each"], 1),
-                "note": "조건을 못 채우면 0, 매번 채우면 더 큼"})
+            # 원래 가치(경험치 x 기회 횟수)에 예상 충족 확률을 곱해 할인한다.
+            comps.append(apply_condition_discount({
+                "label": f"조건 충족 시 경험치 {xp:g} (기회 {triggers}회)",
+                "value": round(xp * triggers * cfg["xp_gold_each"], 1)},
+                clause, cfg))
         else:
             comps.append({"label": f"경험치 {xp:g}",
                           "value": xp * cfg["xp_gold_each"]})
@@ -332,8 +409,11 @@ def parse_components(text, cfg, stage, tier):
     m = re.search(r"(?:리롤|새로고침)\s*(\d+)\s*회", t)
     if m:
         n = int(m.group(1))
-        comps.append({"label": f"새로고침 {n}회",
-                      "value": n * cfg["reroll_gold_each"]})
+        clause = next((c for c in _clauses(t)
+                       if "리롤" in c or "새로고침" in c), "")
+        comps.append(apply_condition_discount(
+            {"label": f"새로고침 {n}회",
+             "value": n * cfg["reroll_gold_each"]}, clause, cfg))
 
     # 아이템 지급 (상징은 위에서 따로 셌으므로 제외)
     item_words = [("찬란한 아이템", "radiant"), ("유물 아이템", "artifact"),
@@ -344,8 +424,10 @@ def parse_components(text, cfg, stage, tier):
         if m and re.search(r"획득|얻|받|모루", t):
             n = int(m.group(1)) if m.group(1) else 1
             pts = cfg["item_points"][key]
-            comps.append({"label": f"{word} {n}개",
-                          "value": round(n * pts * stage_base, 1)})
+            clause = next((c for c in _clauses(t) if word in c), "")
+            comps.append(apply_condition_discount(
+                {"label": f"{word} {n}개",
+                 "value": round(n * pts * stage_base, 1)}, clause, cfg))
     return comps
 
 
@@ -425,14 +507,26 @@ def evaluate_offer(cfg, stage, tier, offer):
     if offer is None:
         return None
     if offer["kind"] == "composite":
+        # 구성요소별로 이미 조건 할인이 적용돼 있다.
         return score_composite(cfg, stage, tier, **offer["kwargs"])
     if offer["kind"] == "money":
-        return score_money(cfg, stage, tier, **offer["kwargs"])
-    if offer["kind"] == "combat":
-        return score_combat(cfg, tier, **offer["kwargs"])
-    if offer["kind"] == "item":
-        return score_items(cfg, tier, **offer["kwargs"])
-    return None
+        r = score_money(cfg, stage, tier, **offer["kwargs"])
+    elif offer["kind"] == "combat":
+        r = score_combat(cfg, tier, **offer["kwargs"])
+    elif offer["kind"] == "item":
+        r = score_items(cfg, tier, **offer["kwargs"])
+    else:
+        return None
+    # 단순 효과라도 설명에 조건이 붙어 있으면 예상 충족 확률을 곱한다.
+    comp = apply_condition_discount(
+        {"label": "조건부 효과", "value": r["value"]},
+        offer.get("raw", ""), cfg)
+    if "conditional_probability" in comp:
+        discounted = _result(offer["kind"], comp["value"], r["avg"])
+        discounted["breakdown"] = [comp]
+        discounted["notes"] = [comp["note"]]
+        return discounted
+    return r
 
 
 # ---- 메타 티어 데이터 (tier_data.json) ----
@@ -460,7 +554,9 @@ def meta_tier_of(tier_data, name, section="augments"):
         return None
     table = tier_data.get(section, {})
     target = _norm(name)
-    for key, val in table.items():
+    # 긴 이름 먼저: '무작위 상자 II'가 '무작위 상자'로 잡히지 않게
+    for key in sorted(table, key=len, reverse=True):
+        val = table[key]
         if _norm(key) == target or _norm(key) in target or target in _norm(key):
             return val.get("tier") if isinstance(val, dict) else val
     return None
