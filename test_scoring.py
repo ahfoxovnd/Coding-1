@@ -180,34 +180,39 @@ assert _special["probability_eventual"] == 0.875, _special
 assert scoring.bench_item_transform_factor(
     cfg, 4, item_count=2, round_num=2)[0] is not None
 
-# 이 몸 등장: 스탯 30점 x 한 명 계수 0.35 - 이동 제약 10% + 처치 골드.
+# 이 몸 등장: 스탯 30점 x 한 명 계수 0.75(메인 딜러 딜 70~80% 중간값)
+# - 이동 제약 10% + 처치 골드 10.5 = 30.7점.
 _body = c5["이 몸 등장"]
-assert _body["value"] == 19.9 and _body["estimated"], _body
+assert _body["value"] == 30.7 and _body["estimated"], _body
+assert _body["value_tier"] == "B", _body
 assert _body["meta_tier"] == "A", _body
 _body_stat, _body_gold = _body["breakdown"]
 assert _body_stat["combat_points"] == 30, _body_stat
-assert _body_stat["scope_factor"] == 0.35, _body_stat
-assert _body_stat["value"] == 9.4, _body_stat
+assert _body_stat["scope_factor"] == 0.75, _body_stat
+assert _body_stat["value"] == 20.2, _body_stat
 assert _body_stat["movement_restriction"], _body_stat
-assert _body_stat["movement_penalty"] == 1.1, _body_stat
+assert _body_stat["movement_penalty"] == 2.3, _body_stat
 assert _body_gold["value"] == 10.5, _body_gold
 assert _body_gold["takedowns_per_gold"] == 5, _body_gold
+assert "남은 9.5라운드" in " ".join(_body_gold.get("short_notes",[])), _body_gold
+assert "라운드당 5.5관여" in " ".join(_body_gold.get("short_notes",[])), _body_gold
+assert "판" not in " ".join(_body_gold.get("short_notes",[])), _body_gold
 
-# U.R.F: 뒤집개 20 + 상징 고점·왕관 4(추정) - 아이템 칸 5(추정) +
-# 보유자 스탯 44 x 0.35 = 34.4점. 한 명 계수는 이 몸 등장과 동일.
+# U.R.F: 뒤집개 20 + 상징 고점·왕관 4(추정) - 아이템 칸 15(추정,
+# 완성 20 x 0.75) + 보유자 스탯 44 x 0.75 = 42점.
 _urf = c5["U.R.F"]
-assert _urf["value"] == 34.4 and _urf["estimated"], _urf
-assert _urf["value_tier"] == "A" and _urf["meta_tier"] == "A", _urf
+assert _urf["value"] == 42 and _urf["estimated"], _urf
+assert _urf["value_tier"] == "S" and _urf["meta_tier"] == "A", _urf
 _urf_item = [b for b in _urf["breakdown"] if b["label"] == "뒤집개 1개"][0]
 _urf_upside = [b for b in _urf["breakdown"] if "상징 고점" in b["label"]][0]
 _urf_slot = [b for b in _urf["breakdown"] if b.get("item_slot_cost")][0]
 _urf_stat = [b for b in _urf["breakdown"] if "보유자 스탯" in b["label"]][0]
 assert _urf_item["value"] == 20, _urf_item
 assert _urf_upside["value"] == 4 and _urf_upside["estimated"], _urf_upside
-assert _urf_slot["value"] == -5 and _urf_slot["estimated"], _urf_slot
+assert _urf_slot["value"] == -15 and _urf_slot["estimated"], _urf_slot
 assert _urf_stat["combat_points"] == 44, _urf_stat
 assert _urf_stat["scope_factor"] == _body_stat["scope_factor"], _urf_stat
-assert _urf_stat["value"] == 15.4, _urf_stat
+assert _urf_stat["value"] == 33, _urf_stat
 
 print("모든 테스트 통과")
 

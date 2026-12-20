@@ -57,10 +57,9 @@ DEFAULT_CONFIG = {
     # 세트18 랭크 110,328판 실측)의 평균 31.5를 기대 종료 라운드로 쓴다.
     # https://tftsense.gg/study-hall/how-long-is-a-tft-game/
     "expected_last_round_index": 31.5,
-    # 배치 인원=레벨. 스테이지별 대표 인원과 캐리 비중은 (추정)이다.
-    # 한 명 적용 계수 = 캐리 환산 인원 / 팀 인원으로 통일한다.
-    "team_size_by_stage": {"2": 5, "3": 7, "4": 8},
-    "carry_unit_equivalent": 2.8,
+    # 한 명 적용 계수: 메인 딜러 한 명이 전체 딜의 70~80%를
+    # 담당한다는 기준의 중간값 0.75를 쓴다 (추정).
+    "main_dealer_damage_share": {"min": 0.70, "max": 0.80},
     # 조건 확률: 승리/패배/동전/명시 확률은 대칭·문구 근거, 나머지는 (추정).
     "conditional_probability": {
         "bench_full": 0.6, "bench_empty": 0.5, "streak": 0.5,
@@ -76,12 +75,13 @@ DEFAULT_CONFIG = {
     # 대기석 변환: 종류 수는 확인, 쓸 만한 종류 수·유효 라운드·잔존 가치는 (추정).
     "bench_transform": {"desired_types": 3, "effective_rounds": 3,
                         "unfit_residual": 0.2},
-    # 처치 관여: 한 판 5~6회(사용자 실측 범위)의 중간값 5.5회.
-    "takedowns_per_combat": 5.5,
+    # 처치 관여: 라운드당 5~6회(사용자 실측 범위)의 중간값 5.5회.
+    "takedowns_per_round": 5.5,
     # 아래 비율은 근거를 찾기 어려워 (추정)으로 쓰고 팝업에 표시한다.
     "movement_restriction_loss_rate": 0.10,
     "spatula_upside_rate": 0.20,
-    "item_slot_cost_rate": 0.25,
+    # 아이템 칸 소모: 메인 딜러 칸이라 완성 아이템 가치의 75%를 뺀다.
+    "item_slot_cost_rate": 0.75,
     "xp_condition_decay": 0.9,
     # 가치 티어 구간: 평균 대비 비율 (영상 공식)
     "value_tier_thresholds": {"S": 1.3, "A": 1.1, "B": 0.9, "C": 0.7},
@@ -841,17 +841,22 @@ def _stat_component(text, cfg, stage, tier, round_num):
                 "note": f"팀 전체 스탯 {points:g}점."}
     else:
         # 한 명/보유자 적용은 이 몸 등장과 U.R.F 모두 같은 계수를 쓴다.
-        # 계수 = 캐리 환산 인원(추정) / 스테이지 대표 팀 인원.
-        team_size = cfg.get("team_size_by_stage", {}).get(str(stage), 8)
-        factor = cfg.get("carry_unit_equivalent", 2.8) / team_size
+        # 메인 딜러 한 명이 전체 딜의 70~80%를 담당하므로 그
+        # 중간값 0.75를 계수로 쓴다 (추정).
+        share = cfg.get("main_dealer_damage_share") or {}
+        lo = float(share.get("min", 0.70))
+        hi = float(share.get("max", 0.80))
+        factor = (lo + hi) / 2
         value = _round1(points * factor)
         comp = {"label": label, "value": value, "gross_value": points,
                 "combat_points": points, "scope": scope,
                 "scope_factor": round(factor, 3),
                 "note": f"스탯 원점수 {points:g}점 x 한 명 적용 계수 "
-                        f"{factor:.2f} (추정)"}
+                        f"{factor:.2f} (메인 딜러 딜 {lo * 100:g}~"
+                        f"{hi * 100:g}% 중간값, 추정)"}
         comp = mark_estimated(comp, "한 명 적용 계수")
-        comp = _short(comp, f"한 명 적용: {points:g} × {factor:.2f} = {value:g} (추정)")
+        comp = _short(comp, f"한 명 적용: {points:g} × {factor:.2f} = "
+                      f"{value:g} (딜 {lo * 100:g}~{hi * 100:g}%, 추정)")
         if "챔피언십 칸" in (text or "") or "우측 하단" in (text or ""):
             # 이 몸 등장: 챔피언십 칸 챔피언은 위치를 움직이지 못한다.
             # 이동 제약 손해는 스탯 가치의 일정 비율로 뺀다 (추정).
@@ -871,28 +876,29 @@ def _stat_component(text, cfg, stage, tier, round_num):
     return _maybe_delay(comp, clause, cfg, stage, round_num)
 
 def _repeat_takedown_gold_component(text, cfg, stage, round_num):
-    """처치 관여 반복 골드를 남은 전투 수로 계산한다.
+    """처치 관여 반복 골드를 남은 라운드 수로 계산한다.
 
-    남은 전투는 기대 종료 라운드 기준, 판당 관여는 한 판 5~6회의
-    중간값 5.5회를 쓴다 (추정).
+    남은 라운드는 기대 종료 라운드 기준, 라운드당 관여는
+    라운드당 5~6회의 중간값 5.5회를 쓴다 (추정).
     """
     m = re.search(r"처치\s*관여\s*(\d+(?:\.\d+)?)\s*회마다\s*"
                   r"(\d+(?:\.\d+)?)\s*골드", text or "")
     if not m:
         return None
     per, gold = float(m.group(1)), float(m.group(2))
-    combats = remaining_player_combats(cfg, stage, round_num)
-    per_combat = cfg.get("takedowns_per_combat", 5.5)
-    takedowns = combats * per_combat
+    rounds = remaining_player_combats(cfg, stage, round_num)
+    per_round = cfg.get("takedowns_per_round",
+                        cfg.get("takedowns_per_combat", 5.5))
+    takedowns = rounds * per_round
     value = _round1(takedowns / per * gold)
     comp = {"label": "처치 골드", "value": value,
             "takedowns_per_gold": per, "gold_per_trigger": gold,
             "expected_takedowns": round(takedowns, 1),
-            "note": f"남은 전투 {combats:g}판 x 판당 관여 {per_combat:g}회 "
+            "note": f"남은 {rounds:g}라운드 x 라운드당 {per_round:g}관여 "
                     f"= {takedowns:.0f}회, {per:g}회마다 {gold:g}골드 (추정)"}
-    comp = mark_estimated(comp, "판당 처치 관여 횟수")
-    comp = _short(comp, f"처치 골드: 남은 {combats:g}판 × {per_combat:g}회 "
-                  f"÷ {per:g} = {value:g} (추정)")
+    comp = mark_estimated(comp, "라운드당 처치 관여 횟수")
+    comp = _short(comp, f"처치 골드: 남은 {rounds:g}라운드 × "
+                  f"라운드당 {per_round:g}관여 ÷ {per:g} = {value:g} (추정)")
     return comp
 
 def parse_components(text, cfg, stage, tier, round_num=None):
@@ -1051,16 +1057,20 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             # 원하는 상징 고점과 왕관 인원+1 추가분 (추정 비율)
             comps.append(spatula_upside_component(word, n, cfg, stage))
             # 상징/왕관 아이템은 챔피언 아이템 칸을 하나 소모한다.
-            # 불이익은 완성 아이템 가치의 일정 비율로 뺀다 (추정).
-            slot_value = _round1(
-                n * cfg["item_points"]["completed"] * stage_base
-                * cfg.get("item_slot_cost_rate", 0.25))
+            # 메인 딜러 칸이라 완성 아이템 가치의 75%를 뺀다 (추정).
+            slot_rate = cfg.get("item_slot_cost_rate", 0.75)
+            completed_value = _round1(
+                n * cfg["item_points"]["completed"] * stage_base)
+            slot_value = _round1(completed_value * slot_rate)
             slot_comp = {"label": f"{word} 아이템 칸 소모",
                          "value": -slot_value, "item_slot_cost": True,
-                         "note": "아이템 칸 하나 소모 불이익 (추정)"}
+                         "note": f"아이템 칸 하나 소모 불이익: 완성 아이템 "
+                                 f"{completed_value:g}점 x {slot_rate:g} "
+                                 f"(추정)"}
             slot_comp = mark_estimated(slot_comp, "아이템 칸 소모 비율")
             slot_comp = _short(
-                slot_comp, f"아이템 칸 소모: -{slot_value:g} (추정)")
+                slot_comp, f"아이템 칸 소모: 완성 {completed_value:g} × "
+                           f"{slot_rate:g} = -{slot_value:g} (추정)")
             comps.append(slot_comp)
 
     # 판도라식 대기석 변환: 종류 수 확률로 계산한다 (추정 포함).
