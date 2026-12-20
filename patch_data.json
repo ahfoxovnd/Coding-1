@@ -220,45 +220,6 @@
    "reroll_repeat_utilization": 0.4,
    "team_slot_value_rate": 1.6,
    "player_hp_value": 0.5
-  },
-  "choice_premium": {
-   "note": "무작위 대비 선택 프리미엄 확률식 설정(추정). 원하는 종류 수·선택지 수·잔존가치로 계산하며 고정 배수가 아니다. 완성 모루·행운 상자 선택지 수와 유물·찬란 풀 종류 수는 미확인이다.",
-   "component": {
-    "pool_types": 8,
-    "desired_types": 3,
-    "options": 4,
-    "residual_value": 0.65
-   },
-   "completed": {
-    "pool_types": 36,
-    "desired_types": 12,
-    "options": 4,
-    "residual_value": 0.68
-   },
-   "artifact": {
-    "pool_types": 20,
-    "desired_types": 5,
-    "options": 4,
-    "residual_value": 0.62
-   },
-   "radiant": {
-    "pool_types": 20,
-    "desired_types": 8,
-    "options": 5,
-    "residual_value": 0.84
-   },
-   "lucky_chest": {
-    "pool_types": 36,
-    "desired_types": 18,
-    "options": 4,
-    "residual_value": 0.56
-   },
-   "radiant_lucky_chest": {
-    "pool_types": 20,
-    "desired_types": 10,
-    "options": 5,
-    "residual_value": 0.72
-   }
   }
  },
  "tier_data": {
@@ -1852,18 +1813,7 @@
     "repeat": "per_stage",
     "offered_stages": [
      "2-1"
-    ],
-    "provisional_estimate": {
-     "score": 23.0,
-     "stage": "2-1",
-     "score_range": [
-      13.8,
-      32.2
-     ],
-     "confidence": "low",
-     "estimated": true,
-     "basis": "보상 본문 미명시로 수치화 불가, 임시 추정"
-    }
+    ]
    },
    {
     "calculable": "partial",
@@ -4054,18 +4004,7 @@
     "formula": "무작위 보상 평균값 표본 필요, 수치화 불가",
     "offered_stages": [
      "4-2"
-    ],
-    "provisional_estimate": {
-     "score": 57.0,
-     "stage": "4-2",
-     "score_range": [
-      34.2,
-      79.8
-     ],
-     "confidence": "low",
-     "estimated": true,
-     "basis": "보상 본문 미명시로 수치화 불가, 임시 추정"
-    }
+    ]
    },
    {
     "name_ko": "지식 다운로드 II",
@@ -6199,33 +6138,7 @@
     "repeat": "per_combat",
     "calculable": "partial",
     "formula": "피해증폭8% 스탯가치+추가7%×추정계수+상대정보 가치",
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "적을 알라",
-     "rarity": "gold",
-     "scores": {
-      "2-1": 8.0,
-      "3-2": 8.0,
-      "4-2": 8.0
-     },
-     "score_ranges": {
-      "2-1": [
-       4.8,
-       11.2
-      ],
-      "3-2": [
-       4.8,
-       11.2
-      ],
-      "4-2": [
-       4.8,
-       11.2
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "피해 증폭 8% 스탯 가치 기준 이전 점수표 값(추정), 등장 라운드 미확인"
-    }
+    "offered_stages": []
    },
    {
     "name_ko": "란두인의 예언",
@@ -7270,33 +7183,7 @@
     "repeat": "per_trigger",
     "calculable": "partial",
     "formula": "업그레이드횟수×K/DA 챔피언1명 가치×추정계수+챔피언2명 가치",
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "별의 힘",
-     "rarity": "gold",
-     "scores": {
-      "2-1": 14.5,
-      "3-2": 19.0,
-      "4-2": 25.0
-     },
-     "score_ranges": {
-      "2-1": [
-       8.7,
-       20.3
-      ],
-      "3-2": [
-       11.4,
-       26.6
-      ],
-      "4-2": [
-       15.0,
-       35.0
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "이전 전체 점수표 값(추정), 등장 라운드 미확인"
-    }
+    "offered_stages": []
    },
    {
     "name_ko": "시간 건너뛰기",
@@ -7904,33 +7791,7 @@
     "random": true,
     "rarity": "silver",
     "repeat": "per_trigger",
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "입맛대로 고르는 부품",
-     "rarity": "silver",
-     "scores": {
-      "2-1": 11.0,
-      "3-2": 12.6,
-      "4-2": 14.0
-     },
-     "score_ranges": {
-      "2-1": [
-       6.6,
-       15.4
-      ],
-      "3-2": [
-       7.6,
-       17.6
-      ],
-      "4-2": [
-       8.4,
-       19.6
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "조합템 1개+이후 조합템 획득마다 모루 선택 프리미엄(지연 할인) 전수조사 계산(추정), 등장 라운드 미확인"
-    }
+    "offered_stages": []
    },
    {
     "calculable": "estimate",
@@ -8914,18 +8775,7 @@
     "repeat": "per_stage",
     "offered_stages": [
      "2-1"
-    ],
-    "provisional_estimate": {
-     "score": 11.0,
-     "stage": "2-1",
-     "score_range": [
-      6.6,
-      15.4
-     ],
-     "confidence": "low",
-     "estimated": true,
-     "basis": "보상 본문 미명시로 수치화 불가, 임시 추정"
-    }
+    ]
    },
    {
     "calculable": "estimate",
@@ -9329,18 +9179,7 @@
     "repeat": "none",
     "offered_stages": [
      "2-1"
-    ],
-    "provisional_estimate": {
-     "score": 11.0,
-     "stage": "2-1",
-     "score_range": [
-      6.6,
-      15.4
-     ],
-     "confidence": "low",
-     "estimated": true,
-     "basis": "보상 본문 미명시로 수치화 불가, 임시 추정"
-    }
+    ]
    },
    {
     "calculable": "partial",
@@ -9619,33 +9458,7 @@
     "rarity": "silver",
     "repeat": "per_combat",
     "meta_estimated": true,
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "피라미드 사기, 2레벨",
-     "rarity": "silver",
-     "scores": {
-      "2-1": 12.0,
-      "3-2": 10.0,
-      "4-2": 8.0
-     },
-     "score_ranges": {
-      "2-1": [
-       7.2,
-       16.8
-      ],
-      "3-2": [
-       6.0,
-       14.0
-      ],
-      "4-2": [
-       4.8,
-       11.2
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "전투당 2골드 훔치기 기대값(추정), 파생 증강"
-    }
+    "offered_stages": []
    },
    {
     "calculable": "estimate",
@@ -9669,33 +9482,7 @@
     "rarity": "silver",
     "repeat": "per_combat",
     "meta_estimated": true,
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "피라미드 사기, 3레벨",
-     "rarity": "silver",
-     "scores": {
-      "2-1": 6.0,
-      "3-2": 5.0,
-      "4-2": 4.0
-     },
-     "score_ranges": {
-      "2-1": [
-       3.6,
-       8.4
-      ],
-      "3-2": [
-       3.0,
-       7.0
-      ],
-      "4-2": [
-       2.4,
-       5.6
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-    }
+    "offered_stages": []
    },
    {
     "calculable": "estimate",
@@ -9719,33 +9506,7 @@
     "rarity": "silver",
     "repeat": "per_combat",
     "meta_estimated": true,
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "피라미드 사기, 4레벨",
-     "rarity": "silver",
-     "scores": {
-      "2-1": 6.0,
-      "3-2": 5.0,
-      "4-2": 4.0
-     },
-     "score_ranges": {
-      "2-1": [
-       3.6,
-       8.4
-      ],
-      "3-2": [
-       3.0,
-       7.0
-      ],
-      "4-2": [
-       2.4,
-       5.6
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-    }
+    "offered_stages": []
    },
    {
     "calculable": "estimate",
@@ -9769,33 +9530,7 @@
     "rarity": "silver",
     "repeat": "per_combat",
     "meta_estimated": true,
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "피라미드 사기, 5레벨",
-     "rarity": "silver",
-     "scores": {
-      "2-1": 6.0,
-      "3-2": 5.0,
-      "4-2": 4.0
-     },
-     "score_ranges": {
-      "2-1": [
-       3.6,
-       8.4
-      ],
-      "3-2": [
-       3.0,
-       7.0
-      ],
-      "4-2": [
-       2.4,
-       5.6
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-    }
+    "offered_stages": []
    },
    {
     "calculable": "estimate",
@@ -9819,33 +9554,7 @@
     "rarity": "silver",
     "repeat": "per_combat",
     "meta_estimated": true,
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "피라미드 사기, 6레벨",
-     "rarity": "silver",
-     "scores": {
-      "2-1": 6.0,
-      "3-2": 5.0,
-      "4-2": 4.0
-     },
-     "score_ranges": {
-      "2-1": [
-       3.6,
-       8.4
-      ],
-      "3-2": [
-       3.0,
-       7.0
-      ],
-      "4-2": [
-       2.4,
-       5.6
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-    }
+    "offered_stages": []
    },
    {
     "calculable": "estimate",
@@ -9869,33 +9578,7 @@
     "rarity": "silver",
     "repeat": "per_combat",
     "meta_estimated": true,
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "피라미드 사기, 7레벨",
-     "rarity": "silver",
-     "scores": {
-      "2-1": 6.0,
-      "3-2": 5.0,
-      "4-2": 4.0
-     },
-     "score_ranges": {
-      "2-1": [
-       3.6,
-       8.4
-      ],
-      "3-2": [
-       3.0,
-       7.0
-      ],
-      "4-2": [
-       2.4,
-       5.6
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강, 훔치는 액수 미확인"
-    }
+    "offered_stages": []
    },
    {
     "calculable": "estimate",
@@ -9919,33 +9602,7 @@
     "rarity": "silver",
     "repeat": "per_combat",
     "meta_estimated": true,
-    "offered_stages": [],
-    "provisional_estimate": {
-     "name": "피라미드 사기, 8레벨",
-     "rarity": "silver",
-     "scores": {
-      "2-1": 6.0,
-      "3-2": 5.0,
-      "4-2": 4.0
-     },
-     "score_ranges": {
-      "2-1": [
-       3.6,
-       8.4
-      ],
-      "3-2": [
-       3.0,
-       7.0
-      ],
-      "4-2": [
-       2.4,
-       5.6
-      ]
-     },
-     "confidence": "low",
-     "estimated": true,
-     "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-    }
+    "offered_stages": []
    },
    {
     "calculable": "estimate",
@@ -10614,276 +10271,7 @@
   "audit_coefficients": {
    "status": "추정",
    "basis": "2026-12-20 극단값 감사 계수: 반복 보상 분산 할인 0.55, 새로고침 한계 가치, 남은 레벨업·경험치 구매 횟수, 특성·인원 수, 배율 환산 기준 체력 900, 이름 챔피언 평균 2단계, 팀 슬롯 가치, 플레이어 체력 가치. 전부 추정이라 팝업·점수표에 (추정) 표시"
-  },
-  "choice_premium": {
-   "status": "추정",
-   "basis": "선택 프리미엄은 고정 배수가 아니라 원하는 종류 수·선택지 수·잔존가치 확률식으로 계산한다. 조합 모루(8종 중 원하는 3종, 4개 선택, 잔존가치 0.65)는 약 1.248배로 표의 x1.25에 맞춘 추정값이다. 완성 모루·행운 상자 선택지 수와 유물·찬란 풀 종류 수는 미확인이다. 팝업에 (추정) 표시"
   }
- },
- "augment_provisional_estimates": {
-  "note": "등장 라운드 미확인 10건의 임시 추정 점수(추정·신뢰도 낮음). 범위는 점수의 0.6~1.4배로 넓게 잡았다. 수치화 불가 4개는 확정 점수표 행에 confidence=low와 score_range를 붙였다. 범위와 겹치면 우세 미확인으로 본다.",
-  "entries": [
-   {
-    "name": "적을 알라",
-    "rarity": "gold",
-    "scores": {
-     "2-1": 8.0,
-     "3-2": 8.0,
-     "4-2": 8.0
-    },
-    "score_ranges": {
-     "2-1": [
-      4.8,
-      11.2
-     ],
-     "3-2": [
-      4.8,
-      11.2
-     ],
-     "4-2": [
-      4.8,
-      11.2
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "피해 증폭 8% 스탯 가치 기준 이전 점수표 값(추정), 등장 라운드 미확인"
-   },
-   {
-    "name": "별의 힘",
-    "rarity": "gold",
-    "scores": {
-     "2-1": 14.5,
-     "3-2": 19.0,
-     "4-2": 25.0
-    },
-    "score_ranges": {
-     "2-1": [
-      8.7,
-      20.3
-     ],
-     "3-2": [
-      11.4,
-      26.6
-     ],
-     "4-2": [
-      15.0,
-      35.0
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "이전 전체 점수표 값(추정), 등장 라운드 미확인"
-   },
-   {
-    "name": "입맛대로 고르는 부품",
-    "rarity": "silver",
-    "scores": {
-     "2-1": 11.0,
-     "3-2": 12.6,
-     "4-2": 14.0
-    },
-    "score_ranges": {
-     "2-1": [
-      6.6,
-      15.4
-     ],
-     "3-2": [
-      7.6,
-      17.6
-     ],
-     "4-2": [
-      8.4,
-      19.6
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "조합템 1개+이후 조합템 획득마다 모루 선택 프리미엄(지연 할인) 전수조사 계산(추정), 등장 라운드 미확인"
-   },
-   {
-    "name": "피라미드 사기, 2레벨",
-    "rarity": "silver",
-    "scores": {
-     "2-1": 12.0,
-     "3-2": 10.0,
-     "4-2": 8.0
-    },
-    "score_ranges": {
-     "2-1": [
-      7.2,
-      16.8
-     ],
-     "3-2": [
-      6.0,
-      14.0
-     ],
-     "4-2": [
-      4.8,
-      11.2
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "전투당 2골드 훔치기 기대값(추정), 파생 증강"
-   },
-   {
-    "name": "피라미드 사기, 3레벨",
-    "rarity": "silver",
-    "scores": {
-     "2-1": 6.0,
-     "3-2": 5.0,
-     "4-2": 4.0
-    },
-    "score_ranges": {
-     "2-1": [
-      3.6,
-      8.4
-     ],
-     "3-2": [
-      3.0,
-      7.0
-     ],
-     "4-2": [
-      2.4,
-      5.6
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-   },
-   {
-    "name": "피라미드 사기, 4레벨",
-    "rarity": "silver",
-    "scores": {
-     "2-1": 6.0,
-     "3-2": 5.0,
-     "4-2": 4.0
-    },
-    "score_ranges": {
-     "2-1": [
-      3.6,
-      8.4
-     ],
-     "3-2": [
-      3.0,
-      7.0
-     ],
-     "4-2": [
-      2.4,
-      5.6
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-   },
-   {
-    "name": "피라미드 사기, 5레벨",
-    "rarity": "silver",
-    "scores": {
-     "2-1": 6.0,
-     "3-2": 5.0,
-     "4-2": 4.0
-    },
-    "score_ranges": {
-     "2-1": [
-      3.6,
-      8.4
-     ],
-     "3-2": [
-      3.0,
-      7.0
-     ],
-     "4-2": [
-      2.4,
-      5.6
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-   },
-   {
-    "name": "피라미드 사기, 6레벨",
-    "rarity": "silver",
-    "scores": {
-     "2-1": 6.0,
-     "3-2": 5.0,
-     "4-2": 4.0
-    },
-    "score_ranges": {
-     "2-1": [
-      3.6,
-      8.4
-     ],
-     "3-2": [
-      3.0,
-      7.0
-     ],
-     "4-2": [
-      2.4,
-      5.6
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-   },
-   {
-    "name": "피라미드 사기, 7레벨",
-    "rarity": "silver",
-    "scores": {
-     "2-1": 6.0,
-     "3-2": 5.0,
-     "4-2": 4.0
-    },
-    "score_ranges": {
-     "2-1": [
-      3.6,
-      8.4
-     ],
-     "3-2": [
-      3.0,
-      7.0
-     ],
-     "4-2": [
-      2.4,
-      5.6
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강, 훔치는 액수 미확인"
-   },
-   {
-    "name": "피라미드 사기, 8레벨",
-    "rarity": "silver",
-    "scores": {
-     "2-1": 6.0,
-     "3-2": 5.0,
-     "4-2": 4.0
-    },
-    "score_ranges": {
-     "2-1": [
-      3.6,
-      8.4
-     ],
-     "3-2": [
-      3.0,
-      7.0
-     ],
-     "4-2": [
-      2.4,
-      5.6
-     ]
-    },
-    "confidence": "low",
-    "estimated": true,
-    "basis": "전투당 1골드 훔치기 기대값(추정), 파생 증강"
-   }
-  ]
  },
  "augment_offered_stages": {
   "source": "https://tft-boost.net/ko/tierlist/augments",
@@ -13581,7 +12969,7 @@
  "augment_stage_scores": {
   "source": "tft-all-augment-scores-by-offered-stage.md",
   "source_checked": "2026-12-20",
-  "note": "등장 라운드별 확정 점수표 500행. 이름·등급·라운드가 정확히 맞을 때만 이 점수를 쓰고, 안 맞으면 기존 설명 파싱 계산으로 폴백한다. recalculated=true인 58행(36종)은 완성템 개분으로 표기된 재계산 행이다. 모루·선택권 재계산 32행(수호자의 호의 13.7점 등)과 기본 아이템 비교 기준(권투 교습 3-2 11.2점·4-2 20점 등)이 반영된 최신 표다. estimated=true인 행은 추정 계수를 쓴 점수다. 수치화 불가 4행은 임시 추정이며 confidence=low·score_range가 붙어 있다.",
+  "note": "등장 라운드별 확정 점수표 500행. 이름·등급·라운드가 정확히 맞을 때만 이 점수를 쓰고, 안 맞으면 기존 설명 파싱 계산으로 폴백한다. recalculated=true인 64행(40종)은 메타·가치 3티어 이상 차이 행을 아이템 능력치 비교로 재계산한 값이다. estimated=true인 행은 추정 계수를 쓴 점수다.",
   "aliases": {
    "초대격변": "판도라의 상자"
   },
@@ -13619,22 +13007,6 @@
     "recalculated": false
    },
    {
-    "name": "버섯 한 다발",
-    "rarity": "silver",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 14.5,
-    "estimated": true,
-    "baseline": 10,
-    "diff": 4.5,
-    "value_tier": "S",
-    "meta_tier": "A",
-    "formula": "버섯6×선택보상 기대2.2골드(새로고침1회2골드·경험치2·전설이 체력3×0.5=1.5 중 상황별 최대, 추정)×거대화1.1(확률 미확인) (추정)",
-    "recalculated": false
-   },
-   {
     "name": "정교한 공예",
     "rarity": "silver",
     "stage": "2-1",
@@ -13668,20 +13040,20 @@
     "recalculated": false
    },
    {
-    "name": "신중한 제작",
+    "name": "버섯 한 다발",
     "rarity": "silver",
     "stage": "2-1",
     "offered_stages": [
      "2-1"
     ],
-    "score": 13.3,
+    "score": 13.2,
     "estimated": true,
     "baseline": 10,
-    "diff": 3.3,
+    "diff": 3.2,
     "value_tier": "S",
-    "meta_tier": "B",
-    "formula": "유물 모루(4개 선택) 15×1.25=18.8, 8전투 지연0.71 (추정)",
-    "recalculated": false
+    "meta_tier": "A",
+    "formula": "버섯6×선택보상2골드(새로고침1회)×거대화1.1=13.2골드, 완성템1.3개분 (추정)",
+    "recalculated": true
    },
    {
     "name": "국왕시해자",
@@ -13730,13 +13102,7 @@
     "value_tier": "A",
     "meta_tier": "A",
     "formula": "치트코드보상가치×추정계수×예상스테이지수(보상 미명시로 수치화 불가)",
-    "recalculated": false,
-    "confidence": "low",
-    "score_range": [
-     6.6,
-     15.4
-    ],
-    "provisional": true
+    "recalculated": false
    },
    {
     "name": "전기 충전",
@@ -13770,13 +13136,7 @@
     "value_tier": "A",
     "meta_tier": "A",
     "formula": "주사위 결과별 보상 기대값(본문에 보상 미명시)",
-    "recalculated": false,
-    "confidence": "low",
-    "score_range": [
-     6.6,
-     15.4
-    ],
-    "provisional": true
+    "recalculated": false
    },
    {
     "name": "능력치 더하기 능력치",
@@ -13795,22 +13155,6 @@
     "recalculated": false
    },
    {
-    "name": "월드 투어",
-    "rarity": "silver",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 10.7,
-    "estimated": true,
-    "baseline": 10,
-    "diff": 0.7,
-    "value_tier": "B",
-    "meta_tier": "S",
-    "formula": "완성 모루 10×1.2=12×유효획득0.89개(7전투마다, 지연 할인) (추정)",
-    "recalculated": false
-   },
-   {
     "name": "자본 이익",
     "rarity": "silver",
     "stage": "2-1",
@@ -13824,6 +13168,22 @@
     "value_tier": "B",
     "meta_tier": "B",
     "formula": "즉시 1골드+3-3라운드까지 누적 이자×100%×추정계수",
+    "recalculated": false
+   },
+   {
+    "name": "신중한 제작",
+    "rarity": "silver",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 10.6,
+    "estimated": false,
+    "baseline": 10,
+    "diff": 0.6,
+    "value_tier": "B",
+    "meta_tier": "B",
+    "formula": "8전투 후 유물 모루 1개 기준값(지연 할인)",
     "recalculated": false
    },
    {
@@ -14007,6 +13367,22 @@
     "recalculated": false
    },
    {
+    "name": "월드 투어",
+    "rarity": "silver",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 10.0,
+    "estimated": false,
+    "baseline": 10,
+    "diff": 0.0,
+    "value_tier": "B",
+    "meta_tier": "S",
+    "formula": "완성아이템모루가치×예상획득횟수×추정계수",
+    "recalculated": false
+   },
+   {
     "name": "춤추고 뛰놀기",
     "rarity": "silver",
     "stage": "2-1",
@@ -14070,22 +13446,6 @@
     "value_tier": "B",
     "meta_tier": "A",
     "formula": "거대 훈련 봇 가치+4초마다 적 3명 최대 체력 5% 고정 피해 기대값×추정계수",
-    "recalculated": false
-   },
-   {
-    "name": "유용한 금속",
-    "rarity": "silver",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 9.3,
-    "estimated": true,
-    "baseline": 10,
-    "diff": -0.7,
-    "value_tier": "B",
-    "meta_tier": "A",
-    "formula": "조합 모루(4개 선택) 5×1.25=6.3+3골드 (추정)",
     "recalculated": false
    },
    {
@@ -14185,19 +13545,19 @@
     "recalculated": false
    },
    {
-    "name": "탐사",
+    "name": "유용한 금속",
     "rarity": "silver",
     "stage": "2-1",
     "offered_stages": [
      "2-1"
     ],
-    "score": 7.8,
-    "estimated": true,
+    "score": 8.0,
+    "estimated": false,
     "baseline": 10,
-    "diff": -2.2,
+    "diff": -2.0,
     "value_tier": "C",
-    "meta_tier": "B",
-    "formula": "즉시 3단계 챔피언 3점+탐사 보상(15골드+5단계 챔피언 2명+조합 모루×1.25+걸작 업그레이드)에서 잃는 챔피언 33골드를 뺀 순보상에 완료 확률과 지연 할인 적용(추정)",
+    "meta_tier": "A",
+    "formula": "조합 아이템 모루 1개 기준값+3골드",
     "recalculated": false
    },
    {
@@ -14214,6 +13574,22 @@
     "value_tier": "C",
     "meta_tier": "B",
     "formula": "2단계 챔피언 가치+예상 레벨업 횟수×같은 챔피언 가치×추정계수",
+    "recalculated": false
+   },
+   {
+    "name": "탐사",
+    "rarity": "silver",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 7.3,
+    "estimated": true,
+    "baseline": 10,
+    "diff": -2.7,
+    "value_tier": "C",
+    "meta_tier": "B",
+    "formula": "즉시 3단계 챔피언 3점+탐사 보상(15골드+5단계 챔피언 2명+조합 아이템 모루+걸작 업그레이드)에서 잃는 챔피언 33골드를 뺀 순보상에 완료 확률과 지연 할인 적용(추정)",
     "recalculated": false
    },
    {
@@ -14371,13 +13747,13 @@
     "offered_stages": [
      "2-1"
     ],
-    "score": 25.2,
+    "score": 23.5,
     "estimated": true,
     "baseline": 15,
-    "diff": 10.2,
+    "diff": 8.5,
     "value_tier": "S",
     "meta_tier": "A",
-    "formula": "직스·유나라가치+(완성 모루10×1.2+12골드)×지연·완료계수 (추정)",
+    "formula": "직스·유나라가치+(완성아이템모루+12골드)×추정계수",
     "recalculated": false
    },
    {
@@ -14413,22 +13789,6 @@
     "recalculated": false
    },
    {
-    "name": "반짝이는 것들",
-    "rarity": "gold",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 20.0,
-    "estimated": true,
-    "baseline": 15,
-    "diff": 5.0,
-    "value_tier": "S",
-    "meta_tier": "S",
-    "formula": "골드생성 유물 선택 15×1.25=18.8+자석제거기1.3 (추정)",
-    "recalculated": false
-   },
-   {
     "name": "어수선한 마음",
     "rarity": "gold",
     "stage": "2-1",
@@ -14458,24 +13818,6 @@
     "value_tier": "A",
     "meta_tier": "S",
     "formula": "(2골드+새로고침1회 가치)×패배확률추정계수×전투수",
-    "recalculated": false
-   },
-   {
-    "name": "휴대용 대장간",
-    "rarity": "gold",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1",
-     "3-2",
-     "4-2"
-    ],
-    "score": 18.8,
-    "estimated": true,
-    "baseline": 15,
-    "diff": 3.8,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "유물 4개 중 선택 15×1.25 (추정)",
     "recalculated": false
    },
    {
@@ -14725,20 +14067,19 @@
     "recalculated": false
    },
    {
-    "name": "복제",
+    "name": "반짝이는 것들",
     "rarity": "gold",
     "stage": "2-1",
     "offered_stages": [
-     "2-1",
-     "3-2"
+     "2-1"
     ],
-    "score": 16.2,
-    "estimated": true,
+    "score": 16.3,
+    "estimated": false,
     "baseline": 15,
-    "diff": 1.2,
+    "diff": 1.3,
     "value_tier": "B",
-    "meta_tier": "A",
-    "formula": "조합템 3개 중 선택 5×1.2×3개(즉시1+다음2라운드 복사본, 지연0.9) (추정)",
+    "meta_tier": "S",
+    "formula": "골드생성 유물 평균가치+자석제거기1개",
     "recalculated": false
    },
    {
@@ -14841,6 +14182,24 @@
     "recalculated": false
    },
    {
+    "name": "휴대용 대장간",
+    "rarity": "gold",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1",
+     "3-2",
+     "4-2"
+    ],
+    "score": 15.0,
+    "estimated": false,
+    "baseline": 15,
+    "diff": 0.0,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "유물4개 중 선택 평균 가치",
+    "recalculated": false
+   },
+   {
     "name": "교환의 장",
     "rarity": "gold",
     "stage": "2-1",
@@ -14870,22 +14229,6 @@
     "value_tier": "B",
     "meta_tier": "B",
     "formula": "3단계 챔피언가치+상징가치",
-    "recalculated": false
-   },
-   {
-    "name": "버섯 한 다발",
-    "rarity": "gold",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 14.5,
-    "estimated": true,
-    "baseline": 15,
-    "diff": -0.5,
-    "value_tier": "B",
-    "meta_tier": "A",
-    "formula": "버섯6×선택보상 기대2.2골드(새로고침1회2골드·경험치2·전설이 체력3×0.5=1.5 중 상황별 최대, 추정)×거대화1.1(확률 미확인) (추정)",
     "recalculated": false
    },
    {
@@ -15038,22 +14381,6 @@
     "recalculated": false
    },
    {
-    "name": "수호자의 호의",
-    "rarity": "gold",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 13.7,
-    "estimated": true,
-    "baseline": 15,
-    "diff": -1.3,
-    "value_tier": "B",
-    "meta_tier": "B",
-    "formula": "조합 모루(4개 선택) 5×1.25=6.3×유효2.2개(5·6·7·8레벨 도달·지연 할인) (추정)",
-    "recalculated": false
-   },
-   {
     "name": "챔피언 공중 보급",
     "rarity": "gold",
     "stage": "2-1",
@@ -15088,6 +14415,23 @@
     "recalculated": true
    },
    {
+    "name": "복제",
+    "rarity": "gold",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1",
+     "3-2"
+    ],
+    "score": 13.5,
+    "estimated": true,
+    "baseline": 15,
+    "diff": -1.5,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "선택 조합아이템×3개(즉시1+다음2라운드 각1)",
+    "recalculated": false
+   },
+   {
     "name": "밤새도록 락",
     "rarity": "gold",
     "stage": "2-1",
@@ -15120,6 +14464,22 @@
     "meta_tier": "C",
     "formula": "전투수×경험치3 가치×추정계수",
     "recalculated": false
+   },
+   {
+    "name": "버섯 한 다발",
+    "rarity": "gold",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 13.2,
+    "estimated": true,
+    "baseline": 15,
+    "diff": -1.8,
+    "value_tier": "C",
+    "meta_tier": "A",
+    "formula": "버섯6×선택보상2골드(새로고침1회)×거대화1.1=13.2골드, 완성템1.3개분 (추정)",
+    "recalculated": true
    },
    {
     "name": "강철의 심장",
@@ -15585,19 +14945,19 @@
     "recalculated": false
    },
    {
-    "name": "하나로 뭉치는 거지",
-    "rarity": "prismatic",
+    "name": "수호자의 호의",
+    "rarity": "gold",
     "stage": "2-1",
     "offered_stages": [
      "2-1"
     ],
-    "score": 31.3,
+    "score": 4.0,
     "estimated": true,
-    "baseline": 25,
-    "diff": 6.3,
-    "value_tier": "A",
+    "baseline": 15,
+    "diff": -11.0,
+    "value_tier": "D",
     "meta_tier": "B",
-    "formula": "무작위상징값+완성 모루10×1.2+특성아군수×공속스탯×추정계수 (추정)",
+    "formula": "조합아이템모루가치×도달레벨수기대(최대4)",
     "recalculated": false
    },
    {
@@ -15614,6 +14974,22 @@
     "value_tier": "A",
     "meta_tier": "B",
     "formula": "22골드+추가 이자×라운드 수×유지확률",
+    "recalculated": false
+   },
+   {
+    "name": "하나로 뭉치는 거지",
+    "rarity": "prismatic",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 29.3,
+    "estimated": true,
+    "baseline": 25,
+    "diff": 4.3,
+    "value_tier": "A",
+    "meta_tier": "B",
+    "formula": "무작위상징값+완성모루값+특성아군수×공속스탯×추정계수",
     "recalculated": false
    },
    {
@@ -15650,40 +15026,6 @@
     "recalculated": true
    },
    {
-    "name": "찬란한 유물",
-    "rarity": "prismatic",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1",
-     "3-2",
-     "4-2"
-    ],
-    "score": 28.8,
-    "estimated": true,
-    "baseline": 25,
-    "diff": 3.8,
-    "value_tier": "A",
-    "meta_tier": "B",
-    "formula": "찬란 5개 중 선택 25×1.1+자석제거기1.3 (추정)",
-    "recalculated": false
-   },
-   {
-    "name": "경품 추첨",
-    "rarity": "prismatic",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 28.4,
-    "estimated": true,
-    "baseline": 25,
-    "diff": 3.4,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "2골드+50% 찬란 행운상자(25×1.15)+50% 완성 모루2개(10×1.2×2) (추정)",
-    "recalculated": false
-   },
-   {
     "name": "K/DA 프리즘 투어",
     "rarity": "prismatic",
     "stage": "2-1",
@@ -15697,22 +15039,6 @@
     "value_tier": "A",
     "meta_tier": "C",
     "formula": "챔프3명값+복제기3개값+10골드+퀘스트보상값×추정계수",
-    "recalculated": false
-   },
-   {
-    "name": "간이 대장간",
-    "rarity": "prismatic",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 27.9,
-    "estimated": true,
-    "baseline": 25,
-    "diff": 2.9,
-    "value_tier": "A",
-    "meta_tier": "B",
-    "formula": "유물 모루(4개 선택) 15×1.25=18.8×유효1.49개(즉시+10전투마다, 지연 할인) (추정)",
     "recalculated": false
    },
    {
@@ -15797,6 +15123,24 @@
     "recalculated": false
    },
    {
+    "name": "찬란한 유물",
+    "rarity": "prismatic",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1",
+     "3-2",
+     "4-2"
+    ],
+    "score": 26.3,
+    "estimated": false,
+    "baseline": 25,
+    "diff": 1.3,
+    "value_tier": "B",
+    "meta_tier": "B",
+    "formula": "선택 찬란템1값+자석제거기값",
+    "recalculated": false
+   },
+   {
     "name": "빛비늘 정수",
     "rarity": "prismatic",
     "stage": "2-1",
@@ -15845,54 +15189,6 @@
     "recalculated": true
    },
    {
-    "name": "HEARTSTEEL 프리즘 투어",
-    "rarity": "prismatic",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 25.5,
-    "estimated": true,
-    "baseline": 25,
-    "diff": 0.5,
-    "value_tier": "B",
-    "meta_tier": "C",
-    "formula": "챔프3명값+행운상자(추천 선택)10×1.25+7골드+퀘스트보상값×추정계수 (추정)",
-    "recalculated": false
-   },
-   {
-    "name": "Ionic Spark 프리즘 투어",
-    "rarity": "prismatic",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 25.5,
-    "estimated": true,
-    "baseline": 25,
-    "diff": 0.5,
-    "value_tier": "B",
-    "meta_tier": "C",
-    "formula": "챔프3명값+행운상자(추천 선택)10×1.25+7골드+퀘스트보상값×추정계수 (추정)",
-    "recalculated": false
-   },
-   {
-    "name": "펜타킬 프리즘 투어",
-    "rarity": "prismatic",
-    "stage": "2-1",
-    "offered_stages": [
-     "2-1"
-    ],
-    "score": 25.5,
-    "estimated": true,
-    "baseline": 25,
-    "diff": 0.5,
-    "value_tier": "B",
-    "meta_tier": "C",
-    "formula": "즉시 보상(챔피언3+행운상자10×1.25+7골드)+퀘스트 보상×추정계수 (추정)",
-    "recalculated": false
-   },
-   {
     "name": "특성 사다리",
     "rarity": "prismatic",
     "stage": "2-1",
@@ -15939,6 +15235,22 @@
     "meta_tier": "C",
     "formula": "즉시 10XP+경험치 구매 횟수×2XP",
     "recalculated": false
+   },
+   {
+    "name": "경품 추첨",
+    "rarity": "prismatic",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 24.0,
+    "estimated": true,
+    "baseline": 25,
+    "diff": -1.0,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "2골드+50% 찬란상자(찬란템 약1.9개분)+50% 완성모루2개(선택 프리미엄 포함2.1개분)=완성템2.4개분 (추정)",
+    "recalculated": true
    },
    {
     "name": "기다림의 미학 II",
@@ -16002,13 +15314,55 @@
     "value_tier": "B",
     "meta_tier": "B",
     "formula": "스테이지수×치트코드 보상 기대값×추정계수",
-    "recalculated": false,
-    "confidence": "low",
-    "score_range": [
-     13.8,
-     32.2
+    "recalculated": false
+   },
+   {
+    "name": "HEARTSTEEL 프리즘 투어",
+    "rarity": "prismatic",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
     ],
-    "provisional": true
+    "score": 23.0,
+    "estimated": true,
+    "baseline": 25,
+    "diff": -2.0,
+    "value_tier": "B",
+    "meta_tier": "C",
+    "formula": "챔프3명값+행운상자값+7골드+퀘스트보상값×추정계수",
+    "recalculated": false
+   },
+   {
+    "name": "Ionic Spark 프리즘 투어",
+    "rarity": "prismatic",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 23.0,
+    "estimated": true,
+    "baseline": 25,
+    "diff": -2.0,
+    "value_tier": "B",
+    "meta_tier": "C",
+    "formula": "챔프3명값+행운상자값+7골드+퀘스트보상값×추정계수",
+    "recalculated": false
+   },
+   {
+    "name": "펜타킬 프리즘 투어",
+    "rarity": "prismatic",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 23.0,
+    "estimated": true,
+    "baseline": 25,
+    "diff": -2.0,
+    "value_tier": "B",
+    "meta_tier": "C",
+    "formula": "즉시 보상(챔피언3+상자+7골드)+퀘스트 보상×추정계수",
+    "recalculated": false
    },
    {
     "name": "고통을 열정으로",
@@ -16428,6 +15782,22 @@
     "recalculated": false
    },
    {
+    "name": "간이 대장간",
+    "rarity": "prismatic",
+    "stage": "2-1",
+    "offered_stages": [
+     "2-1"
+    ],
+    "score": 15.0,
+    "estimated": false,
+    "baseline": 25,
+    "diff": -10.0,
+    "value_tier": "D",
+    "meta_tier": "B",
+    "formula": "유물 모루값×(1+플레이어 전투 수/10)",
+    "recalculated": false
+   },
+   {
     "name": "치명적인 칼날",
     "rarity": "prismatic",
     "stage": "2-1",
@@ -16826,6 +16196,23 @@
     "recalculated": false
    },
    {
+    "name": "권투 교습",
+    "rarity": "silver",
+    "stage": "3-2",
+    "offered_stages": [
+     "3-2",
+     "4-2"
+    ],
+    "score": 14.0,
+    "estimated": true,
+    "baseline": 14,
+    "diff": 0.0,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "전방3.5명×체력30=아군 전체 체력+105, 유효체력 약550(워모그 체력550과 비교)=완성템1.0개분 (추정)",
+    "recalculated": true
+   },
+   {
     "name": "챔피언 배달+",
     "rarity": "silver",
     "stage": "3-2",
@@ -16941,23 +16328,6 @@
     "value_tier": "C",
     "meta_tier": "B",
     "formula": "후방1열아군수×(피해증폭16%스탯가치-체력20%손실가치)×추정계수",
-    "recalculated": false
-   },
-   {
-    "name": "권투 교습",
-    "rarity": "silver",
-    "stage": "3-2",
-    "offered_stages": [
-     "3-2",
-     "4-2"
-    ],
-    "score": 11.2,
-    "estimated": true,
-    "baseline": 14,
-    "diff": -2.8,
-    "value_tier": "C",
-    "meta_tier": "A",
-    "formula": "챔피언 체력: 전방2열4명×30=아군 전체 체력+120=허리띠(체력150)0.8개분×팀 범위2=1.6개분×7 (추정)",
     "recalculated": false
    },
    {
@@ -17229,22 +16599,6 @@
     "recalculated": false
    },
    {
-    "name": "반짝이는 것들+",
-    "rarity": "gold",
-    "stage": "3-2",
-    "offered_stages": [
-     "3-2"
-    ],
-    "score": 32.0,
-    "estimated": true,
-    "baseline": 21,
-    "diff": 11.0,
-    "value_tier": "S",
-    "meta_tier": "A",
-    "formula": "골드생성 유물 선택 21×1.25=26.3+자석제거기1.8+4골드 (추정)",
-    "recalculated": false
-   },
-   {
     "name": "지식 다운로드 II",
     "rarity": "gold",
     "stage": "3-2",
@@ -17279,6 +16633,22 @@
     "recalculated": false
    },
    {
+    "name": "반짝이는 것들+",
+    "rarity": "gold",
+    "stage": "3-2",
+    "offered_stages": [
+     "3-2"
+    ],
+    "score": 26.8,
+    "estimated": false,
+    "baseline": 21,
+    "diff": 5.8,
+    "value_tier": "A",
+    "meta_tier": "A",
+    "formula": "골드생성 유물 평균가치+자석제거기1개+4골드",
+    "recalculated": false
+   },
+   {
     "name": "절정 II",
     "rarity": "gold",
     "stage": "3-2",
@@ -17294,41 +16664,6 @@
     "meta_tier": "A",
     "formula": "12초후 아군 체력16% 회복+적 체력12% 고정피해=완성템1.9개분 (추정)",
     "recalculated": true
-   },
-   {
-    "name": "특별 맞춤 설정",
-    "rarity": "gold",
-    "stage": "3-2",
-    "offered_stages": [
-     "3-2",
-     "4-2"
-    ],
-    "score": 26.3,
-    "estimated": true,
-    "baseline": 21,
-    "diff": 5.3,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "행운상자(추천 선택)14×1.25=17.5+자석제거기1.8+7골드 (추정)",
-    "recalculated": false
-   },
-   {
-    "name": "휴대용 대장간",
-    "rarity": "gold",
-    "stage": "3-2",
-    "offered_stages": [
-     "2-1",
-     "3-2",
-     "4-2"
-    ],
-    "score": 26.3,
-    "estimated": true,
-    "baseline": 21,
-    "diff": 5.3,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "유물 4개 중 선택 21×1.25 (추정)",
-    "recalculated": false
    },
    {
     "name": "금빛 운명+",
@@ -17498,20 +16833,20 @@
     "recalculated": false
    },
    {
-    "name": "복제",
+    "name": "특별 맞춤 설정",
     "rarity": "gold",
     "stage": "3-2",
     "offered_stages": [
-     "2-1",
-     "3-2"
+     "3-2",
+     "4-2"
     ],
-    "score": 22.7,
-    "estimated": true,
+    "score": 22.8,
+    "estimated": false,
     "baseline": 21,
-    "diff": 1.7,
+    "diff": 1.8,
     "value_tier": "B",
     "meta_tier": "A",
-    "formula": "조합템 3개 중 선택 7×1.2×3개(즉시1+다음2라운드 복사본, 지연0.9) (추정)",
+    "formula": "행운의아이템상자 평균가치+자석제거기+7골드",
     "recalculated": false
    },
    {
@@ -17679,6 +17014,24 @@
     "value_tier": "B",
     "meta_tier": "A",
     "formula": "피해증폭25% 스탯가치×후방배치수기대-체력20% 손실추정계수",
+    "recalculated": false
+   },
+   {
+    "name": "휴대용 대장간",
+    "rarity": "gold",
+    "stage": "3-2",
+    "offered_stages": [
+     "2-1",
+     "3-2",
+     "4-2"
+    ],
+    "score": 21.0,
+    "estimated": false,
+    "baseline": 21,
+    "diff": 0.0,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "유물4개 중 선택 평균 가치",
     "recalculated": false
    },
    {
@@ -17883,6 +17236,23 @@
     "value_tier": "B",
     "meta_tier": "B",
     "formula": "55~110 피해×발동횟수기대의 전투가치추정계수",
+    "recalculated": false
+   },
+   {
+    "name": "복제",
+    "rarity": "gold",
+    "stage": "3-2",
+    "offered_stages": [
+     "2-1",
+     "3-2"
+    ],
+    "score": 18.9,
+    "estimated": true,
+    "baseline": 21,
+    "diff": -2.1,
+    "value_tier": "C",
+    "meta_tier": "A",
+    "formula": "선택 조합아이템×3개(즉시1+다음2라운드 각1)",
     "recalculated": false
    },
    {
@@ -18608,22 +17978,6 @@
     "recalculated": false
    },
    {
-    "name": "마트료시카 모루",
-    "rarity": "prismatic",
-    "stage": "3-2",
-    "offered_stages": [
-     "3-2"
-    ],
-    "score": 41.1,
-    "estimated": true,
-    "baseline": 35,
-    "diff": 6.1,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "유물 모루21×1.25+조합 모루7×1.25+6골드 (추정)",
-    "recalculated": false
-   },
-   {
     "name": "특성 나무+",
     "rarity": "prismatic",
     "stage": "3-2",
@@ -18691,24 +18045,6 @@
     "recalculated": false
    },
    {
-    "name": "찬란한 유물",
-    "rarity": "prismatic",
-    "stage": "3-2",
-    "offered_stages": [
-     "2-1",
-     "3-2",
-     "4-2"
-    ],
-    "score": 40.3,
-    "estimated": true,
-    "baseline": 35,
-    "diff": 5.3,
-    "value_tier": "A",
-    "meta_tier": "B",
-    "formula": "찬란 5개 중 선택 35×1.1+자석제거기1.8 (추정)",
-    "recalculated": false
-   },
-   {
     "name": "판도라의 상자",
     "rarity": "prismatic",
     "stage": "3-2",
@@ -18722,39 +18058,6 @@
     "value_tier": "A",
     "meta_tier": "B",
     "formula": "챔피언 단계상승 가치+완성아이템+골드증강 평균값",
-    "recalculated": false
-   },
-   {
-    "name": "경품 추첨+",
-    "rarity": "prismatic",
-    "stage": "3-2",
-    "offered_stages": [
-     "3-2"
-    ],
-    "score": 39.9,
-    "estimated": true,
-    "baseline": 35,
-    "diff": 4.9,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "3골드+50% 찬란 행운상자(35×1.15)+50% 완성 모루2개(14×1.2×2) (추정)",
-    "recalculated": false
-   },
-   {
-    "name": "달콤한 간식",
-    "rarity": "prismatic",
-    "stage": "3-2",
-    "offered_stages": [
-     "3-2",
-     "4-2"
-    ],
-    "score": 38.2,
-    "estimated": true,
-    "baseline": 35,
-    "diff": 3.2,
-    "value_tier": "B",
-    "meta_tier": "B",
-    "formula": "유물 모루21×1.25=26.3+팀 챔피언 체력(장착 아이템8개×16=128=허리띠0.85개분×팀 범위2×7=11.9) (추정)",
     "recalculated": false
    },
    {
@@ -18788,6 +18091,24 @@
     "value_tier": "B",
     "meta_tier": "A",
     "formula": "찬란한 아이템값+라운드당 변환 기대가치×보유확률",
+    "recalculated": false
+   },
+   {
+    "name": "찬란한 유물",
+    "rarity": "prismatic",
+    "stage": "3-2",
+    "offered_stages": [
+     "2-1",
+     "3-2",
+     "4-2"
+    ],
+    "score": 36.8,
+    "estimated": false,
+    "baseline": 35,
+    "diff": 1.8,
+    "value_tier": "B",
+    "meta_tier": "B",
+    "formula": "선택 찬란템1값+자석제거기값",
     "recalculated": false
    },
    {
@@ -18876,6 +18197,22 @@
     "recalculated": true
    },
    {
+    "name": "경품 추첨+",
+    "rarity": "prismatic",
+    "stage": "3-2",
+    "offered_stages": [
+     "3-2"
+    ],
+    "score": 35.0,
+    "estimated": true,
+    "baseline": 35,
+    "diff": 0.0,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "3골드+50% 찬란상자1.9개분+50% 완성모루2개2.1개분=완성템2.5개분 (추정)",
+    "recalculated": true
+   },
+   {
     "name": "매니지먼트의 길",
     "rarity": "prismatic",
     "stage": "3-2",
@@ -18890,6 +18227,22 @@
     "meta_tier": "A",
     "formula": "상징0.9+레오나0.2+골드생성 기대+35골드 퀘스트(문도+워모그) 달성기대=완성템2.5개분 (추정)",
     "recalculated": true
+   },
+   {
+    "name": "마트료시카 모루",
+    "rarity": "prismatic",
+    "stage": "3-2",
+    "offered_stages": [
+     "3-2"
+    ],
+    "score": 34.0,
+    "estimated": false,
+    "baseline": 35,
+    "diff": -1.0,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "유물 모루값+조합아이템 모루값+6골드",
+    "recalculated": false
    },
    {
     "name": "붉고 푸른 효과",
@@ -19431,6 +18784,23 @@
     "recalculated": false
    },
    {
+    "name": "달콤한 간식",
+    "rarity": "prismatic",
+    "stage": "3-2",
+    "offered_stages": [
+     "3-2",
+     "4-2"
+    ],
+    "score": 21.0,
+    "estimated": false,
+    "baseline": 35,
+    "diff": -14.0,
+    "value_tier": "D",
+    "meta_tier": "B",
+    "formula": "유물 모루값+장착 아이템 수×16체력 환산값",
+    "recalculated": false
+   },
+   {
     "name": "보석 연꽃 II",
     "rarity": "prismatic",
     "stage": "3-2",
@@ -19566,6 +18936,23 @@
     "recalculated": false
    },
    {
+    "name": "권투 교습",
+    "rarity": "silver",
+    "stage": "4-2",
+    "offered_stages": [
+     "3-2",
+     "4-2"
+    ],
+    "score": 26.0,
+    "estimated": true,
+    "baseline": 20,
+    "diff": 6.0,
+    "value_tier": "S",
+    "meta_tier": "A",
+    "formula": "전방4명×체력30=아군 전체 체력+120, 유효체력 약720(워모그 체력550의1.3배)=완성템1.3개분 (추정)",
+    "recalculated": true
+   },
+   {
     "name": "행운의 기운+",
     "rarity": "silver",
     "stage": "4-2",
@@ -19598,23 +18985,6 @@
     "meta_tier": "A",
     "formula": "특성7개×공/주1.5%=팀 전체 공/주10.5%, 쇼진 공/주18%와 비교=완성템1.05개분 (추정)",
     "recalculated": true
-   },
-   {
-    "name": "권투 교습",
-    "rarity": "silver",
-    "stage": "4-2",
-    "offered_stages": [
-     "3-2",
-     "4-2"
-    ],
-    "score": 20.0,
-    "estimated": true,
-    "baseline": 20,
-    "diff": 0.0,
-    "value_tier": "B",
-    "meta_tier": "A",
-    "formula": "챔피언 체력: 전방2열5명×30=아군 전체 체력+150=허리띠(체력150)1개분×팀 범위2=2개분×10 (추정)",
-    "recalculated": false
    },
    {
     "name": "도둑 무리",
@@ -20074,24 +19444,6 @@
     "recalculated": true
    },
    {
-    "name": "휴대용 대장간",
-    "rarity": "gold",
-    "stage": "4-2",
-    "offered_stages": [
-     "2-1",
-     "3-2",
-     "4-2"
-    ],
-    "score": 37.5,
-    "estimated": true,
-    "baseline": 30,
-    "diff": 7.5,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "유물 4개 중 선택 30×1.25 (추정)",
-    "recalculated": false
-   },
-   {
     "name": "지팡이 제작자 II",
     "rarity": "gold",
     "stage": "4-2",
@@ -20173,23 +19525,6 @@
     "value_tier": "A",
     "meta_tier": "A",
     "formula": "조합아이템3개+2골드+재조합기1개",
-    "recalculated": false
-   },
-   {
-    "name": "특별 맞춤 설정",
-    "rarity": "gold",
-    "stage": "4-2",
-    "offered_stages": [
-     "3-2",
-     "4-2"
-    ],
-    "score": 34.5,
-    "estimated": true,
-    "baseline": 30,
-    "diff": 4.5,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "행운상자(추천 선택)20×1.25=25+자석제거기2.5+7골드 (추정)",
     "recalculated": false
    },
    {
@@ -20292,6 +19627,24 @@
     "recalculated": false
    },
    {
+    "name": "휴대용 대장간",
+    "rarity": "gold",
+    "stage": "4-2",
+    "offered_stages": [
+     "2-1",
+     "3-2",
+     "4-2"
+    ],
+    "score": 30.0,
+    "estimated": false,
+    "baseline": 30,
+    "diff": 0.0,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "유물4개 중 선택 평균 가치",
+    "recalculated": false
+   },
+   {
     "name": "U.R.F",
     "rarity": "gold",
     "stage": "4-2",
@@ -20308,6 +19661,23 @@
     "meta_tier": "C",
     "formula": "뒤집개 상징0.9개분+보유자 공속20%·마나재생3 약0.95개분-아이템칸0.35=완성템1.5개분 (추정)",
     "recalculated": true
+   },
+   {
+    "name": "특별 맞춤 설정",
+    "rarity": "gold",
+    "stage": "4-2",
+    "offered_stages": [
+     "3-2",
+     "4-2"
+    ],
+    "score": 29.5,
+    "estimated": false,
+    "baseline": 30,
+    "diff": -0.5,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "행운의아이템상자 평균가치+자석제거기+7골드",
+    "recalculated": false
    },
    {
     "name": "극대화 빌드",
@@ -21058,73 +20428,6 @@
     "recalculated": true
    },
    {
-    "name": "경품 추첨++",
-    "rarity": "prismatic",
-    "stage": "4-2",
-    "offered_stages": [
-     "4-2"
-    ],
-    "score": 58.8,
-    "estimated": true,
-    "baseline": 50,
-    "diff": 8.8,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "6골드+50% 찬란 행운상자(50×1.15)+50% 완성 모루2개(20×1.2×2) (추정)",
-    "recalculated": false
-   },
-   {
-    "name": "달콤한 간식",
-    "rarity": "prismatic",
-    "stage": "4-2",
-    "offered_stages": [
-     "3-2",
-     "4-2"
-    ],
-    "score": 58.8,
-    "estimated": true,
-    "baseline": 50,
-    "diff": 8.8,
-    "value_tier": "A",
-    "meta_tier": "B",
-    "formula": "유물 모루30×1.25=37.5+팀 챔피언 체력(장착 아이템10개×16=160=허리띠1.07개분×팀 범위2×10=21.3) (추정)",
-    "recalculated": false
-   },
-   {
-    "name": "마트료시카 모루+",
-    "rarity": "prismatic",
-    "stage": "4-2",
-    "offered_stages": [
-     "4-2"
-    ],
-    "score": 58.0,
-    "estimated": true,
-    "baseline": 50,
-    "diff": 8.0,
-    "value_tier": "A",
-    "meta_tier": "A",
-    "formula": "유물 모루30×1.25+조합 모루10×1.25+8골드 (추정)",
-    "recalculated": false
-   },
-   {
-    "name": "찬란한 유물",
-    "rarity": "prismatic",
-    "stage": "4-2",
-    "offered_stages": [
-     "2-1",
-     "3-2",
-     "4-2"
-    ],
-    "score": 57.5,
-    "estimated": true,
-    "baseline": 50,
-    "diff": 7.5,
-    "value_tier": "A",
-    "meta_tier": "B",
-    "formula": "찬란 5개 중 선택 50×1.1+자석제거기2.5 (추정)",
-    "recalculated": false
-   },
-   {
     "name": "혼돈의 부름",
     "rarity": "prismatic",
     "stage": "4-2",
@@ -21138,13 +20441,7 @@
     "value_tier": "A",
     "meta_tier": "A",
     "formula": "무작위 보상 평균값 표본 필요, 수치화 불가",
-    "recalculated": false,
-    "confidence": "low",
-    "score_range": [
-     34.2,
-     79.8
-    ],
-    "provisional": true
+    "recalculated": false
    },
    {
     "name": "세 발짝 더 빠르게",
@@ -21194,6 +20491,24 @@
     "meta_tier": "A",
     "formula": "아군 전원 체력12%·공/주20% 또는 내구11%·공속20% 팀 전체=완성템2.7개분 (추정)",
     "recalculated": true
+   },
+   {
+    "name": "찬란한 유물",
+    "rarity": "prismatic",
+    "stage": "4-2",
+    "offered_stages": [
+     "2-1",
+     "3-2",
+     "4-2"
+    ],
+    "score": 52.5,
+    "estimated": false,
+    "baseline": 50,
+    "diff": 2.5,
+    "value_tier": "B",
+    "meta_tier": "B",
+    "formula": "선택 찬란템1값+자석제거기값",
+    "recalculated": false
    },
    {
     "name": "응징",
@@ -21294,6 +20609,22 @@
     "value_tier": "B",
     "meta_tier": "B",
     "formula": "7골드×(1+잔여라운드)",
+    "recalculated": false
+   },
+   {
+    "name": "마트료시카 모루+",
+    "rarity": "prismatic",
+    "stage": "4-2",
+    "offered_stages": [
+     "4-2"
+    ],
+    "score": 48.0,
+    "estimated": false,
+    "baseline": 50,
+    "diff": -2.0,
+    "value_tier": "B",
+    "meta_tier": "A",
+    "formula": "유물 모루값+조합아이템 모루값+8골드",
     "recalculated": false
    },
    {
@@ -21444,6 +20775,22 @@
     "value_tier": "C",
     "meta_tier": "C",
     "formula": "즉시 보상(챔피언3+조합3+2골드)+퀘스트 보상×추정계수",
+    "recalculated": false
+   },
+   {
+    "name": "경품 추첨++",
+    "rarity": "prismatic",
+    "stage": "4-2",
+    "offered_stages": [
+     "4-2"
+    ],
+    "score": 36.0,
+    "estimated": false,
+    "baseline": 50,
+    "diff": -14.0,
+    "value_tier": "C",
+    "meta_tier": "A",
+    "formula": "6골드+추정계수×찬란상자값+추정계수×완성모루2×완성템값",
     "recalculated": false
    },
    {
@@ -21782,6 +21129,23 @@
     "value_tier": "D",
     "meta_tier": "C",
     "formula": "상징+조합아이템+챔피언값",
+    "recalculated": false
+   },
+   {
+    "name": "달콤한 간식",
+    "rarity": "prismatic",
+    "stage": "4-2",
+    "offered_stages": [
+     "3-2",
+     "4-2"
+    ],
+    "score": 30.0,
+    "estimated": false,
+    "baseline": 50,
+    "diff": -20.0,
+    "value_tier": "D",
+    "meta_tier": "B",
+    "formula": "유물 모루값+장착 아이템 수×16체력 환산값",
     "recalculated": false
    },
    {
