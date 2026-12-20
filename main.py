@@ -3,7 +3,7 @@
 실행하면 게임 화면 위에 작은 창이 떠서, 일정 주기(기본 2.5초)로
 화면을 캡처해 글자를 인식(OCR)하고 자동으로 판단합니다.
 - 증강 후보 최대 3개: 스테이지·등급 기준 평균 대비 이득/손해 점수
-  (+몇 점 이득, -몇 점 손해), 가치(평균 대비 %), 가치 티어(S~D, 영상 공식 추정),
+  (+몇 점 이득, -몇 점 손해), 가치(평균 대비 %), 가치 티어(구간 근거 없어 미확인),
   메타 티어(tier_data.json, 없으면 미확인), 추천 표시
 - 화면에서 찾은 아이템: 가치 점수와 메타 티어
 
@@ -68,6 +68,10 @@ def _short_component(comp):
         return "대기석 변환"
     if "처치 골드" in label:
         return "처치 골드"
+    if "아이템 칸 소모" in label:
+        return "아이템 칸 소모"
+    if "상징 고점" in label:
+        return "상징 고점·왕관 추가"
     if "뒤집개" in label:
         return "뒤집개"
     if "프라이팬" in label:
@@ -79,8 +83,11 @@ def _component_line(breakdown):
     parts = []
     for comp in breakdown:
         label = _short_component(comp)
-        value = comp["value"]
-        if not parts:
+        value = comp.get("value")
+        if value is None:
+            parts.append(f"{label} 미확인" if not parts
+                         else f"+ {label} 미확인")
+        elif not parts:
             parts.append(f"{label} {_num(value)}")
         elif value < 0:
             parts.append(f"- {_num(abs(value))}{label}")
@@ -90,74 +97,42 @@ def _component_line(breakdown):
 
 
 def _discount_lines(breakdown):
-    """할인 내역을 핵심 수치만 한 줄씩 적는다."""
+    """근거 있는 계산과 미확인 사유만 간단히 한 줄씩 적는다."""
     lines = []
-    seen_deck_fit = set()
-    superscripts = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
     for comp in breakdown:
-        if comp.get("turn_based"):
-            lines.append(
-                f"턴 계산: 남은 {comp['remaining_turns']}턴 · "
-                f"예상 충족 {_num(comp['expected_triggers'])}회")
         for d in comp.get("discounts", []):
-            if d["kind"] == "deck_fit":
-                key = (d["before"], d["factor"])
-                if key in seen_deck_fit:
-                    continue
-                seen_deck_fit.add(key)
+            if d["kind"] == "condition":
                 lines.append(
-                    f"덱 적합 할인: {_num(d['before'])} × {_num(d['factor'])}")
+                    f"조건 확률: {_num(d['before'])} × "
+                    f"{d['conditional_probability'] * 100:g}% = "
+                    f"{_num(d['value'])}")
+        if comp.get("value") is None:
+            label = _short_component(comp)
+            if "상징 고점" in comp.get("label", ""):
+                lines.append("상징 고점·왕관 인원+1: 추가 가치 미확인")
+            elif comp.get("item_slot_cost"):
+                lines.append("아이템 칸 소모: 불이익 미확인")
+            elif "대기석 변환" in comp.get("label", ""):
                 lines.append(
-                    f"맞을 확률 {d['deck_fit_probability'] * 100:.0f}%, "
-                    f"안 맞으면 가치 {d['unfit_value_factor'] * 100:.0f}%만 인정")
-            elif d["kind"] == "delay":
-                turns = d["delay_turns"]
-                per_turn = d["factor"] ** (1 / turns) if turns else d["factor"]
-                power = str(turns).translate(superscripts)
+                    f"대기석 변환: {comp.get('transform_types', '?')}종 · "
+                    f"아이템 {comp.get('transform_item_count', 0)}개 · "
+                    "가치 미확인")
+            elif comp.get("scope") in ("single_champion",
+                                       "spatula_pan_holders"):
                 lines.append(
-                    f"지연 할인: {_num(d['before'])} × "
-                    f"{_num(round(per_turn, 3))}{power} = {_num(d['value'])} "
-                    f"({_num(d['discount_value'])})")
-            elif d["kind"] == "condition":
+                    f"범위 계수 미확인: 스탯 원점수 "
+                    f"{_num(comp.get('combat_points', 0))}점")
+                if comp.get("movement_restriction"):
+                    lines.append("이동 제약: 챔피언십 칸 고정 · 손실 확률 미확인")
+            elif "처치 골드" in comp.get("label", ""):
                 lines.append(
-                    f"조건 할인: {_num(d['before'])} × "
-                    f"{d['conditional_probability'] * 100:.0f}% = "
-                    f"{_num(d['value'])} ({_num(d['discount_value'])})")
-            elif d["kind"] == "random_item_risk":
-                pool_label = ("뒤집개/프라이팬 2종"
-                              if d.get("transform_pool") == "special_component"
-                              else f"일반 {d.get('transform_types', 8)}종")
-                lines.append(
-                    f"무작위 위험 할인: {_num(d['before'])} × "
-                    f"{_num(d['factor'])} = {_num(d['value'])} "
-                    f"({_num(d['discount_value'])})")
-                lines.append(
-                    f"{pool_label} 중 원하는 "
-                    f"{d.get('transform_desired_types', 1)}종 · "
-                    f"아이템 {d.get('transform_item_count', 1)}개×"
-                    f"{d.get('transform_rounds', 1)}라운드 · "
-                    f"성공 {d['desired_probability'] * 100:.1f}%")
-            elif d["kind"] == "scope":
-                lines.append(
-                    f"범위 할인: 스탯 {_num(d['combat_points'])}점 × "
-                    f"{_num(d['factor'])} = {_num(d['value'])} "
-                    f"({_num(d['discount_value'])})")
-            elif d["kind"] == "repeat_realization":
-                lines.append(
-                    f"처치 골드: 남은 {_num(d.get('remaining_combats', 0))}판"
-                    f"×판당 {_num(d.get('takedowns_per_combat', 0))}회"
-                    f"={_num(d['expected_takedowns'])}회"
-                    f"/{_num(d['takedowns_per_gold'])} × "
-                    f"실현 {_num(d['factor'])} = {_num(d['value'])}")
-        if not comp.get("discounts") and \
-                "conditional_probability" in comp and \
-                not comp.get("turn_based"):
-            lines.append(
-                f"조건 할인: {_num(comp['gross_value'])} × "
-                f"{comp['conditional_probability'] * 100:.0f}% = "
-                f"{_num(comp['value'])} ({_num(comp['discount_value'])})")
+                    f"처치 골드: {comp.get('takedowns_per_gold', '?'):g}회마다 "
+                    f"{comp.get('gold_per_trigger', '?'):g}골드 · 총액 미확인")
+            else:
+                reasons = comp.get("unconfirmed_reasons", [])
+                lines.append(f"{label}: 미확인" +
+                             (f" ({reasons[0]})" if reasons else ""))
     return lines
-
 
 def ocr_screen():
     """화면 중앙 영역 캡처 + OCR. 패키지가 없으면 안내 문자열 반환."""
@@ -560,8 +535,10 @@ class App(tk.Tk):
             elif rec_value_next and line.strip():
                 tag = "rec"
                 rec_value_next = False
-            elif line.startswith(("덱 적합 할인:", "지연 할인:", "조건 할인:",
-                                  "턴 계산:", "무작위 위험 할인:")):
+            elif line.startswith(("조건 확률:", "상징 고점", "왕관",
+                                  "대기석 변환:", "범위 계수 미확인:",
+                                  "이동 제약:", "처치 골드:", "아이템 칸 소모:")) or \
+                    ": 미확인" in line:
                 tag = "calc"
             elif "점 이득" in line:
                 tag = "gain"
@@ -646,11 +623,18 @@ class App(tk.Tk):
             lines.append(
                 f"{mark}{name} ({TIER_LABEL.get(c.get('tier'), '?')})")
             if c["value"] is None:
-                lines.append(f"가치 미확인 · 메타 {meta}")
+                confirmed = c.get("confirmed_value")
+                lines.append(
+                    f"가치 미확인 (확인분 {_num(confirmed or 0)}점) · "
+                    f"메타 {meta}")
+                breakdown = c.get("breakdown", [])
+                if breakdown:
+                    lines.append(_component_line(breakdown))
+                    lines.extend(_discount_lines(breakdown))
                 continue
             lines.append(
                 f"가치 {_num(c['value'])}점 · {c['diff_label']} · "
-                f"가치 {c['value_tier']} · 메타 {meta}")
+                f"가치 {c['value_tier'] or '미확인'} · 메타 {meta}")
             breakdown = c.get("breakdown", [])
             if breakdown:
                 lines.append(_component_line(breakdown))
@@ -681,7 +665,7 @@ class App(tk.Tk):
         else:
             r = scoring.score_combat(cfg, self.tier.get(), ad=value)
         self.show([f"가치 {_num(r['value'])}점 · {r['diff_label']} · "
-                   f"가치 {scoring.value_tier(cfg, r['ratio'])}"])
+                   f"가치 {scoring.value_tier(cfg, r['ratio']) or '미확인'}"])
 
 
 if __name__ == "__main__":

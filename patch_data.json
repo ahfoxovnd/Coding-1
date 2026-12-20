@@ -1,5 +1,5 @@
 {
- "data_version": 9,
+ "data_version": 10,
  "patch": "19.2",
  "config": {
   "patch": "19.2",
@@ -18,6 +18,44 @@
    "gold": 18,
    "prismatic": 30
   },
+  "item_points": {
+   "component": 1,
+   "completed": 2,
+   "spatula": 2,
+   "artifact": 3,
+   "radiant": 5
+  },
+  "stat_points": {
+   "ad_pct_per_point": 1,
+   "ap_pct_per_point": 1,
+   "as_pct_per_point": 1,
+   "amp_pct_per_point": 1,
+   "hp_per_point": 15,
+   "durability_pct_per_point": 0.5,
+   "armor_per_point": 2,
+   "mr_per_point": 2,
+   "mana_regen_points_each": 8
+  },
+  "reroll_gold_each": 2,
+  "xp_gold_each": 1,
+  "champion_gold_per_cost": 1,
+  "item_transform_pools": {
+   "standard_component": {
+    "types": 8
+   },
+   "special_component": {
+    "types": 2
+   },
+   "standard_completed": {
+    "types": 36
+   },
+   "spatula_emblem": {
+    "types": 8
+   },
+   "pan_emblem": {
+    "types": 8
+   }
+  },
   "auto_scan": true,
   "scan_interval_sec": 2.5,
   "scan_region": {
@@ -25,102 +63,7 @@
    "top": 0.12,
    "right": 0.98,
    "bottom": 0.92
-  },
-  "value_tier_thresholds": {
-   "S": 1.3,
-   "A": 1.1,
-   "B": 0.9,
-   "C": 0.7
-  },
-  "emblem_gold": 15,
-  "emblem_deck_fit_probability": {
-   "2": 0.6,
-   "3": 0.5,
-   "4": 0.4
-  },
-  "emblem_unfit_value_factor": 0.2,
-  "emblem_choice_fit_probability": 0.95,
-  "combat_scope_factor": {
-   "team": 1.0,
-   "single_champion": 0.7,
-   "spatula_pan_holders": 0.35
-  },
-  "repeat_gold_realization_factor": 0.85,
-  "bench_item_transform_gross_value": {
-   "2": 8,
-   "3": 10,
-   "4": 12
-  },
-  "item_transform_pools": {
-   "standard_component": {
-    "types": 8,
-    "desired_types": 1
-   },
-   "special_component": {
-    "types": 2,
-    "desired_types": 1
-   },
-   "standard_completed": {
-    "types": 36,
-    "desired_types": 1
-   },
-   "spatula_emblem": {
-    "types": 8,
-    "desired_types": 1
-   },
-   "pan_emblem": {
-    "types": 8,
-    "desired_types": 1
-   }
-  },
-  "bench_transform_rounds": {
-   "2": 6,
-   "3": 5,
-   "4": 3
-  },
-  "assumed_bench_item_count": 1,
-  "bench_item_unfit_value_factor": 0.2,
-  "champion_gold_per_cost": 1,
-  "conditional_probability": {
-   "default": 0.7,
-   "timing": 0.85,
-   "bench_full": 0.6,
-   "bench_empty": 0.6,
-   "win": 0.5,
-   "loss": 0.6,
-   "kill": 0.6,
-   "survive": 0.6,
-   "streak": 0.5,
-   "threshold": 0.6,
-   "holding": 0.7,
-   "no_item": 0.6,
-   "trait": 0.65,
-   "level": 0.7,
-   "purchase": 0.7,
-   "death": 0.6,
-   "quest": 0.5,
-   "positioning": 0.8
-  },
-  "random_augment_factor": 1.0,
-  "delayed_discount_per_turn": 0.05,
-  "conditional_remaining_turns": {
-   "2": 8,
-   "3": 6,
-   "4": 4
-  },
-  "typical_augment_round": {
-   "2": 1,
-   "3": 2,
-   "4": 2
-  },
-  "conditional_probability_decay_per_turn": 0.97,
-  "conditional_value_decay_per_turn": 0.98,
-  "remaining_combats": {
-   "2": 20,
-   "3": 13,
-   "4": 7
-  },
-  "takedowns_per_combat": 5
+  }
  },
  "tier_data": {
   "augments": {
@@ -285,11 +228,11 @@
  },
  "augment_effects": {
   "뻗어가는 뿌리": {
-   "note": "무작위 상징 1개 즉시 + 전투 3회 후 1개 더. 상징 1개 원래 가치는 15골드 환산(추정)이지만, 무작위라 덱에 맞는 특성이 나와야 제값을 하므로 덱 적합 할인을 먼저 적용한다(2스테이지: 맞을 확률 60%, 안 맞으면 가치 20%만 인정해 계수 0.68, 즉시분 10.2점). 지연분은 그 위에 3턴 지연 할인까지 겹쳐 15 x 0.68 x 0.95^3 = 8.7점만 반영한다. 합계 18.9점으로 골드 기준 15점보다 +3.9점. 상징에 맞춰 덱 방향을 바꿀 수 있으면 실제 가치는 더 높다. 계수는 emblem_deck_fit_probability·emblem_unfit_value_factor·delayed_discount_per_turn에서 조정할 수 있다.",
+   "note": "무작위 상징 1개 즉시 + 전투 3회 후 1개 더. 상징 가치·덱 적합 확률·지연 할인 근거가 없어 전체 가치 미확인이다.",
    "rarity": "gold"
   },
   "어수선한 마음": {
-   "note": "즉시 1단계 챔피언 4명(4골드 환산) + 플레이어 대상 전투 종료 시 대기석이 가득 차면 그 턴에 경험치 3. 턴제 조건부라 남은 기회 8턴(2-1 기준) 동안 턴마다 충족 확률(첫 턴 60%, 턴마다 0.97배)과 늦게 받는 경험치 가치(턴마다 0.98배)를 낮춰 합산한 12.1점만 반영한다. 매 턴 받는다고 치면 24점이며, 못 채운 턴은 0이다. 계수는 conditional_remaining_turns·conditional_probability·conditional_probability_decay_per_turn·conditional_value_decay_per_turn에서 조정할 수 있다.",
+   "note": "즉시 1단계 챔피언 4명은 상점가 4골드로 확인된다. 대기석 가득 조건부 경험치는 충족 확률·남은 턴 근거가 없어 미확인이다.",
    "rarity": "gold"
   },
   "무작위 상자 II": {
@@ -306,11 +249,11 @@
   },
   "이 몸 등장": {
    "rarity": "gold",
-   "note": "챔피언십 칸의 챔피언 1명이 피해 증폭 15%와 공격 속도 15%를 얻는다. 스탯은 15+15=30점이며 단위 변환으로 키우지 않는다. 한 명만 받으므로 범위 계수 0.7을 곱해 21점으로 내려간다. 처치 골드는 2명 정도 떨어지는 평균 라운드 5-2(세트18 실측 7위 탈락 중앙값 라운드 27)까지만 센다. 4-2부터 5-2까지 플레이어 전투 7판 x 판당 관여 5회 = 예상 관여 35회, 5회마다 1골드 = 7골드에 실현 계수 0.85를 적용해 6.0점이다. 합계 27점으로 기준 30점보다 -3점이다. 계수는 combat_scope_factor·remaining_combats·takedowns_per_combat·repeat_gold_realization_factor에서 조정할 수 있다."
+   "note": "챔피언십 칸 챔피언 1명이 피해 증폭 15%와 공격 속도 15%를 얻어 스탯 원점수는 30점이다. 한 명 적용 범위 계수 근거가 없어 미확인이며, 챔피언십 칸 이동 제약(위치를 움직이지 못함)의 손실 확률·점수 환산도 미확인이다. 처치 관여 5회마다 1골드 규칙만 확인되고 남은 전투·판당 관여 근거가 없어 총액은 미확인이다."
   },
   "U.R.F": {
    "rarity": "gold",
-   "note": "뒤집개 1개를 획득하고 뒤집개/프라이팬 보유자가 공격 속도 20%와 마나 재생 3을 얻는다. 뒤집개는 아이템 2점 x 4스테이지 기준값 10 = 20점에 덱 적합 계수 0.52를 적용해 10.4점이다. 스탯은 공격 속도 20점 + 마나 재생 3 x 8점 = 44점이며 단위 변환으로 키우지 않고, 보유자 제한 계수 0.35를 적용해 15.4점이다. 합계 25.8점으로 기준 30점보다 -4.2점이다. 뒤집개/프라이팬 변환 확률은 일반 조합 8종과 섞지 않고 2종 풀로 따로 계산한다."
+   "note": "뒤집개 1개 기본 가치는 아이템 2점 x 4스테이지 기준값 10 = 20점으로 확인된다. 원하는 상징 고점과 다른 뒤집개/프라이팬으로 전략가의 왕관을 만들어 인원을 한 명 더 추가하는 경우의 추가 가치·확률은 미확인이다. 보유자 스탯 원점수는 공격 속도 20 + 마나 재생 3x8 = 44점이지만 한 명/보유자 범위 계수 근거가 없어 미확인이다. 전체 가치는 미확인, 확인분 20점이다. 상징/왕관 아이템이 아이템 칸을 하나 소모하는 불이익도 점수 환산 근거가 없어 미확인이다."
   }
  },
  "augment_rarities": {
@@ -679,11 +622,11 @@
   "회복의 구": "silver"
  },
  "rarity_note": "등급 판정 우선순위: 1) augment_rarities 이름 등록부 2) 카드 테두리·아이콘 색상 3) 머리글 등급 단어. 설명 속 '프리즘 증강 획득'·'8골드 손실'은 카드 자체 등급이 아니라 구성요소로만 계산한다.",
- "conditional_note": "조건이 달린 효과는 충족 확률을 곱한 기대값으로 계산한다. 확률 수치는 전부 추정치이며 config.conditional_probability에서 조정한다. 전체 증강별 조건 유형·확률·계산 방식은 augment_calculations에 있다.",
- "delayed_note": "N턴 후 받는 보상은 도착까지 늦게 쓰므로 턴마다 delayed_discount_per_turn(기본 5%)씩 복리 할인한다. 예: 전투 3회 후 상징은 0.95^3=0.857배. 즉시 받는 보상과 같은 값으로 치지 않는다.",
- "emblem_note": "무작위 상징은 덱에 맞는 특성이 나올 확률(emblem_deck_fit_probability, 2/3/4스테이지 60/50/40%)만큼만 제값을 치고, 안 맞는 상징은 emblem_unfit_value_factor(20%)만큼만 인정한다. 기대 계수 = 적합 확률 + (1-적합 확률) x 잔존 비율이라 2스테이지 0.68배, 3스테이지 0.6배, 4스테이지 0.52배다. 스테이지가 오를수록 덱이 굳어 방향 전환이 어려워 확률을 낮췄다. 지연 상징은 덱 적합 할인 위에 지연 할인까지 겹친다. 직접 고르거나 특정 특성 상징은 emblem_choice_fit_probability(95%)를 쓴다. 전부 추정치라 이 파일만 고치면 조정된다.",
- "bench_item_transform_note": "판도라식 대기석 아이템 변환 확률은 종류 수·아이템 개수·남은 변환 라운드로 계산한다. 일반 조합 아이템은 8종 안에서만, 뒤집개/프라이팬은 그 2종 안에서만 변환되며 서로 바뀌지 않는다. 성공 확률 = 1-(1-원하는 종류 수/전체 종류 수)^(아이템 개수 x 변환 라운드). 예: 4-2 일반 조합 2개, 3라운드, 원하는 1종이면 1-(7/8)^6=55.1%, 실패 시 잔존 가치 20%를 반영한 기대 계수는 0.641이다. 뒤집개/프라이팬 1개가 3라운드 변환되면 원하는 1종 성공 확률은 1-(1/2)^3=87.5%로 따로 계산한다. 고점 가치와 라운드 수, 원하는 종류 수는 추정치라 이 파일만 고치면 조정된다.",
- "combat_conversion_note": "전투 스탯 점수와 골드 환산 점수는 단위가 다르다. 복합 효과에서는 전투 점수 x 같은 등급 돈 평균/전투 평균 비율로 골드 환산한 뒤 범위 계수를 적용한다. 예: 4-2 골드 이 몸 등장 스탯 30점 x 30/18 x 챔피언 1명 제한 0.7 = 35점이다. 30 x 0.7 = 21로 계산하면 단위가 섞인 오류다. 팀 전체 1.0, 챔피언 1명 0.7, 뒤집개/프라이팬 보유자 0.35는 추정치다.",
+ "conditional_note": "조건 확률은 문구에 명시된 확률과 동전 던지기(50%)만 계산한다. 그 외 조건 충족 확률은 근거가 없어 미확인으로 표시하고 합계에 넣지 않는다.",
+ "delayed_note": "지연 턴 수는 사실이지만 늦게 받는 가치 할인율은 근거가 없어 미확인으로 표시한다.",
+ "emblem_note": "상징 가치와 덱 적합 확률은 근거가 없어 미확인이다. 뒤집개/프라이팬 기본 가치는 아이템 점수 공식(2점 x 스테이지 기준값)으로 계산하고, 원하는 상징 고점과 다른 뒤집개/프라이팬으로 전략가의 왕관을 만들어 인원을 한 명 더 추가하는 경우의 추가 가치·확률은 근거가 없어 미확인으로 따로 표시한다.",
+ "bench_item_transform_note": "대기석 변환은 종류 수(일반 8종/뒤집개·프라이팬 2종, 서로 바뀌지 않음)와 확인되는 아이템 개수만 사실이다. 원하는 종류 수·남은 변환 라운드·변환 가치는 근거가 없어 미확인이다. 확률식은 종류·개수·라운드·원하는 종류가 주어질 때만 1-(1-원하는 종류/전체 종류)^(아이템x라운드)로 계산한다.",
+ "combat_conversion_note": "팀 전체 스탯은 영상 환산 점수를 그대로 쓴다. 한 명/보유자 적용은 범위 계수 근거가 없어 이 몸 등장과 U.R.F를 같은 기준으로 미확인 처리한다. 이 몸 등장의 챔피언십 칸 이동 제약도 손실 확률·점수 환산 근거가 없어 미확인이다.",
  "augment_calculations": {
   "source": "https://tftanalytics.com/ko/augments",
   "source_checked": "2026-12-20",
@@ -694,13 +637,13 @@
    "gold": 144,
    "silver": 99
   },
-  "note": "출처 목록 365개(프리즘 122·골드 144·실버 99)를 전부 수록. 다른 출처(tft.ninja)는 366개로 세어 개수 차이가 있으며, 스테이지 변형·피라미드 사기 레벨 집계 방식 차이로 보이나 정확한 원인은 미확인. conditional.probability와 formula의 계수는 전부 추정치이며 config.conditional_probability에서 조정한다.",
+  "note": "출처 목록 365개(프리즘 122·골드 144·실버 99)를 전부 수록. 다른 출처(tft.ninja)는 366개로 세어 개수 차이가 있으며 정확한 원인은 미확인. 조건 확률과 계산식 계수는 근거가 없으면 미확인으로 표시하고 계산에 쓰지 않는다.",
   "entries": [
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(패배 골드·반짝이 스탯) 충족 추정, 패배 약 50%",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "loss",
       "threshold",
@@ -709,7 +652,7 @@
     },
     "delay_turns": null,
     "effect_ko": "A면에서는 True Damage 챔피언이 수집한 반짝이 30개마다 공격 속도를 1%, 체력을 10 얻습니다. B면에서는 전투 패배 후 3골드를 획득합니다. 케넨, 키아나, 세나를 획득합니다.",
-    "formula": "챔피언3명값+3골드×0.5×잔여라운드+반짝이30당 스탯×예상반짝이/30",
+    "formula": "챔피언3명값+3골드×미확인×잔여라운드+반짝이30당 스탯×예상반짝이/30",
     "meta_tier": "S",
     "methods": [
      "trait_specific",
@@ -725,15 +668,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(장착 스탯)은 장착 전제 추정",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "holding_item"
      ]
     },
     "delay_turns": null,
     "effect_ko": "정의의 손길 2개를 획득합니다. 정의의 손길을 장착한 아군이 정밀 및 치명타 확률 15%를 얻습니다. 정밀: 스킬 피해에 치명타가 적용될 수 있습니다. 추가 정밀 획득 시 치명타 피해량이 10% 증가합니다.",
-    "formula": "정의의손길2×완성템값+장착스탯(정밀+치명15%)×0.95",
+    "formula": "정의의손길2×완성템값+장착스탯(정밀+치명15%)×미확인",
     "meta_tier": "B",
     "methods": [
      "completed_item",
@@ -747,15 +690,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "동전 앞면 명시적 50% 가정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
     },
     "delay_turns": null,
     "effect_ko": "2골드를 획득하고 동전을 던집니다. 앞면이 나오면 찬란한 행운의 아이템 상자를 획득합니다. 뒷면이 나오면 완성 아이템 모루 2개를 획득합니다.",
-    "formula": "2골드+0.5×찬란상자값+0.5×완성모루2×완성템값",
+    "formula": "2골드+미확인×찬란상자값+미확인×완성모루2×완성템값",
     "meta_tier": "A",
     "methods": [
      "gold",
@@ -770,15 +713,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "동전 앞면 명시적 50% 가정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
     },
     "delay_turns": null,
     "effect_ko": "3골드를 획득하고 동전을 던집니다. 앞면이 나오면 찬란한 행운의 아이템 상자를 획득합니다. 뒷면이 나오면 완성 아이템 모루 2개를 획득합니다.",
-    "formula": "3골드+0.5×찬란상자값+0.5×완성모루2×완성템값",
+    "formula": "3골드+미확인×찬란상자값+미확인×완성모루2×완성템값",
     "meta_tier": "A",
     "methods": [
      "gold",
@@ -793,15 +736,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "동전 앞면 명시적 50% 가정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
     },
     "delay_turns": null,
     "effect_ko": "6골드를 획득하고 동전을 던집니다. 앞면이 나오면 찬란한 행운의 아이템 상자를 획득합니다. 뒷면이 나오면 완성 아이템 모루 2개를 획득합니다.",
-    "formula": "6골드+0.5×찬란상자값+0.5×완성모루2×완성템값",
+    "formula": "6골드+미확인×찬란상자값+미확인×완성모루2×완성템값",
     "meta_tier": "A",
     "methods": [
      "gold",
@@ -816,8 +759,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(승리 시 부화 가속) 승리 약 50% 추정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "win"
      ]
@@ -838,15 +781,15 @@
    {
     "calculable": "full",
     "conditional": {
-     "basis": "조건 부분(레벨업 리롤) 잔여 레벨업 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "level_reach"
      ]
     },
     "delay_turns": null,
     "effect_ko": "레벨 업하면 레벨+1만큼 상점 새로고침 기회를 얻습니다. 7골드를 획득합니다.",
-    "formula": "7골드+Σ(레벨+1)×리롤값×0.9 (잔여 레벨업)",
+    "formula": "7골드+Σ(레벨+1)×리롤값×미확인 (잔여 레벨업)",
     "meta_tier": "A",
     "methods": [
      "reroll",
@@ -906,15 +849,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(8초 후 스탯) 전투 지속 추정",
-     "probability": 0.85,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "combat_time"
      ]
     },
     "delay_turns": null,
     "effect_ko": "무작위 탱커 아이템 1개를 획득합니다. 전투 시작 8초 후, 아군이 전투가 끝날 때까지 매초 추가 공격력 및 주문력을 4% 얻습니다. 2025 전략적 팀 전투 파리 오픈",
-    "formula": "무작위탱커템값+매초4%공/주스탯×(전투시간-8)×0.85",
+    "formula": "무작위탱커템값+매초4%공/주스탯×(전투시간-8)×미확인",
     "meta_tier": "A",
     "methods": [
      "completed_item",
@@ -949,8 +892,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "보상 자체는 확정, 눈합 분포로 기대값 계산",
-     "probability": 1.0,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
@@ -970,8 +913,8 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(승리당 조합템) 승리 약 50% 추정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "win",
       "quest_complete"
@@ -994,15 +937,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(특성 아군 스탯) 배치 전제 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active"
      ]
     },
     "delay_turns": null,
     "effect_ko": "무작위 특성 상징 1개와 완성 아이템 모루 1개를 획득합니다. 해당 특성을 가진 아군은 공격 속도를 1.25 얻습니다. 2025 아케인의 세계로 전략가의 왕관",
-    "formula": "무작위상징값+완성모루값+특성아군수×공속스탯×0.9",
+    "formula": "무작위상징값+완성모루값+특성아군수×공속스탯×미확인",
     "meta_tier": "B",
     "methods": [
      "emblem",
@@ -1064,15 +1007,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "브론즈 특성 보유 전제, 개수는 변수",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active"
      ]
     },
     "delay_turns": null,
     "effect_ko": "아군이 브론즈 단계 특성당 피해 증폭을 2.5%, 방어력 및 마법 저항력을 2.5 얻습니다.",
-    "formula": "브론즈특성수×(피해증폭2.5%+방/마저2.5)스탯값×0.95",
+    "formula": "브론즈특성수×(피해증폭2.5%+방/마저2.5)스탯값×미확인",
     "meta_tier": "S",
     "methods": [
      "stat",
@@ -1086,15 +1029,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "잃은 체력 비례, 평균 손실 가정 추정",
-     "probability": 0.8,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "잃은 플레이어 체력당 아군이 체력을 4, 공격 속도를 0.4% 얻습니다.",
-    "formula": "잃은체력×(체력4+공속0.4%)스탯값×0.8",
+    "formula": "잃은체력×(체력4+공속0.4%)스탯값×미확인",
     "meta_tier": "B",
     "methods": [
      "stat",
@@ -1154,15 +1097,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(레벨업 보상) 잔여 레벨업 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "level_reach"
      ]
     },
     "delay_turns": null,
     "effect_ko": "경험치 구매 비용이 1 감소합니다. 레벨 업할 때마다 체력을 2, 상점 새로고침을 2회 얻습니다.",
-    "formula": "경험치할인1×구매횟수+레벨업수×(체력2값+리롤2값)×0.9",
+    "formula": "경험치할인1×구매횟수+레벨업수×(체력2값+리롤2값)×미확인",
     "meta_tier": "C",
     "methods": [
      "shop_economy",
@@ -1185,7 +1128,7 @@
     },
     "delay_turns": null,
     "effect_ko": "아군의 크기가 커져 체력을 225, 최대 체력을 1.1 얻습니다.",
-    "formula": "아군수×(체력225+최대체력×0.1)스탯값",
+    "formula": "아군수×(체력225+최대체력×미확인)스탯값",
     "meta_tier": "B",
     "methods": [
      "stat"
@@ -1198,15 +1141,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "특성 공유 아군 배치 전제, 수는 변수",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active"
      ]
     },
     "delay_turns": null,
     "effect_ko": "챔피언이 특성을 공유하는 아군 하나당 공격력을 3.5%, 주문력을 3.5%, 방어력을 3, 마법 저항력을 3 얻습니다.",
-    "formula": "챔프별공유특성아군수합×(공3.5%+주3.5%+방3+마저3)스탯값×0.95",
+    "formula": "챔프별공유특성아군수합×(공3.5%+주3.5%+방3+마저3)스탯값×미확인",
     "meta_tier": "B",
     "methods": [
      "stat",
@@ -1266,15 +1209,15 @@
    {
     "calculable": "full",
     "conditional": {
-     "basis": "레벨업 발생 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "level_reach"
      ]
     },
     "delay_turns": null,
     "effect_ko": "레벨 업할 때마다 2성 챔피언 1명과 1골드를 획득합니다. 획득하는 챔피언의 단계는 상점 레벨보다 4 낮습니다. (최대 5단계)",
-    "formula": "레벨업수×(상점레벨-4단계 2성챔프값+1골드)×0.9",
+    "formula": "레벨업수×(상점레벨-4단계 2성챔프값+1골드)×미확인",
     "meta_tier": "C",
     "methods": [
      "champion",
@@ -1288,15 +1231,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(장착 상징 체력) 장착 전제 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "holding_item"
      ]
     },
     "delay_turns": null,
     "effect_ko": "무작위 상징 1개를 획득합니다. 매 스테이지 시작 시 무작위 상징 1개를 획득합니다. 아군이 장착한 상징 하나당 18의 체력을 얻습니다.",
-    "formula": "(1+잔여스테이지)×상징값+장착상징수×체력18스탯값×0.9",
+    "formula": "(1+잔여스테이지)×상징값+장착상징수×체력18스탯값×미확인",
     "meta_tier": "C",
     "methods": [
      "emblem",
@@ -1352,15 +1295,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(3-1 추가 챔피언) 도달 추정",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "1단계 2성 비탱커 챔피언 및 해당 챔피언의 특성 중 하나의 상징을 획득합니다. 스테이지 3-1에서 동일한 챔피언을 6명 더 획득합니다.",
-    "formula": "1단계2성챔프값+상징값+6×동일챔프값×0.95",
+    "formula": "1단계2성챔프값+상징값+6×동일챔프값×미확인",
     "meta_tier": "A",
     "methods": [
      "champion",
@@ -1397,8 +1340,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(전리품) 강화 비치팝 배치 추정",
-     "probability": 0.6,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active",
       "chance_roll"
@@ -1406,7 +1349,7 @@
     },
     "delay_turns": null,
     "effect_ko": "플레이어 대상 전투 후, 비치 팝 악기로 강화된 비치 팝 챔피언 한 종류당 전리품 획득 확률을 얻습니다! 타릭, 조이, 레넥톤을 획득합니다.",
-    "formula": "챔프3명값+전투수×강화챔프종류수×전리품확률×전리품값×0.6",
+    "formula": "챔프3명값+전투수×강화챔프종류수×전리품확률×전리품값×미확인",
     "meta_tier": "B",
     "methods": [
      "trait_specific",
@@ -1421,15 +1364,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(체력35 미만 추가 보상) 하락 추정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "무작위 유물 아이템을 1개 획득합니다. 체력이 35 아래로 떨어지면 추가로 무작위 유물 아이템 1개, 무작위 완성 아이템 1개, 무작위 조합 아이템 3개를 획득합니다. 2023 리믹스 럼블 챔피언십",
-    "formula": "유물1값+0.5×(유물1+완성템1+조합템3값)",
+    "formula": "유물1값+미확인×(유물1+완성템1+조합템3값)",
     "meta_tier": "B",
     "methods": [
      "artifact",
@@ -1444,15 +1387,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(처치관여 누적) 발생 추정",
-     "probability": 0.8,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "kill"
      ]
     },
     "delay_turns": null,
     "effect_ko": "라바돈의 죽음모자 1개를 획득합니다. 라바돈의 죽음모자가 마나 재생을 1 얻고 장착 유닛이 처치 관여를 달성할 때마다 주문력을 1% 얻습니다.",
-    "formula": "라바돈값+마나재생1스탯값+처치관여수×주문력1%스탯값×0.8",
+    "formula": "라바돈값+마나재생1스탯값+처치관여수×주문력1%스탯값×미확인",
     "meta_tier": "B",
     "methods": [
      "completed_item",
@@ -1466,8 +1409,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(퀘스트 보상) (7)활성화·달성 추정",
-     "probability": 0.3,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active",
       "quest_complete"
@@ -1475,7 +1418,7 @@
     },
     "delay_turns": null,
     "effect_ko": "HEARTSTEEL 프리즘 퀘스트, HEARTSTEEL 챔피언 3명, 조합 아이템 3개, 2골드를 획득합니다. (7) HEARTSTEEL을 활성화한 상태에서 HEARTSTEEL 아군으로 피해를 입히고, 피해를 막고 체력을 회복하세요!",
-    "formula": "챔프3명값+조합템3값+2골드+퀘스트보상값×0.3",
+    "formula": "챔프3명값+조합템3값+2골드+퀘스트보상값×미확인",
     "meta_tier": "C",
     "methods": [
      "quest",
@@ -1492,8 +1435,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(퀘스트 보상) (7)활성화·달성 추정",
-     "probability": 0.3,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active",
       "quest_complete"
@@ -1501,7 +1444,7 @@
     },
     "delay_turns": null,
     "effect_ko": "HEARTSTEEL 프리즘 퀘스트, HEARTSTEEL 챔피언 3명, 행운의 아이템 상자 1개, 7골드를 획득합니다. (7) HEARTSTEEL을 활성화한 상태에서 HEARTSTEEL 아군으로 피해를 입히고, 피해를 막고 체력을 회복하세요!",
-    "formula": "챔프3명값+행운상자값+7골드+퀘스트보상값×0.3",
+    "formula": "챔프3명값+행운상자값+7골드+퀘스트보상값×미확인",
     "meta_tier": "C",
     "methods": [
      "quest",
@@ -1564,15 +1507,15 @@
    {
     "calculable": "unquantified",
     "conditional": {
-     "basis": "동일 순서 행동 수행 추정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "quest_complete"
      ]
     },
     "delay_turns": null,
     "effect_ko": "즉시 및 각 스테이지 시작 시 새로운 치트 코드를 얻습니다. 정확히 동일한 순서로 행동을 처음 수행하면 보상을 획득합니다.",
-    "formula": "스테이지수×치트코드 보상 기대값×0.5",
+    "formula": "스테이지수×치트코드 보상 기대값×미확인",
     "meta_tier": "B",
     "methods": [
      "quest",
@@ -1649,8 +1592,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(퀘스트 보상) (10)배치까지 추정",
-     "probability": 0.2,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active",
       "quest_complete"
@@ -1658,7 +1601,7 @@
     },
     "delay_turns": 10,
     "effect_ko": "Ionic Spark 프리즘 퀘스트, Ionic Spark 챔피언 3명, 조합 아이템 2개, 10골드를 획득합니다. (7) Ionic Spark를 활성화하고 10라운드 동안 앨범 사인을 수집한 후 (10) Ionic Spark를 배치하세요!",
-    "formula": "챔프3명값+조합템2값+10골드+퀘스트보상값×0.2",
+    "formula": "챔프3명값+조합템2값+10골드+퀘스트보상값×미확인",
     "meta_tier": "C",
     "methods": [
      "quest",
@@ -1675,8 +1618,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(퀘스트 보상) (10)배치까지 추정",
-     "probability": 0.2,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active",
       "quest_complete"
@@ -1684,7 +1627,7 @@
     },
     "delay_turns": 10,
     "effect_ko": "Ionic Spark 프리즘 퀘스트, Ionic Spark 챔피언 3명, 행운의 아이템 상자 1개, 7골드를 획득합니다. (7) Ionic Spark를 활성화하고 10라운드 동안 앨범 사인을 수집한 후 (10) Ionic Spark를 배치하세요!",
-    "formula": "챔프3명값+행운상자값+7골드+퀘스트보상값×0.2",
+    "formula": "챔프3명값+행운상자값+7골드+퀘스트보상값×미확인",
     "meta_tier": "C",
     "methods": [
      "quest",
@@ -1790,8 +1733,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(퀘스트 보상) 별레벨21 달성 추정",
-     "probability": 0.4,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "quest_complete",
       "threshold"
@@ -1799,7 +1742,7 @@
     },
     "delay_turns": null,
     "effect_ko": "K/DA 프리즘 퀘스트, K/DA 챔피언 3명, 소형 챔피언 복제기 2개, 하급 챔피언 복제기 1개, 10골드를 획득합니다. K/DA 챔피언 별 레벨 총합 21 달성!",
-    "formula": "챔프3명값+복제기3개값+10골드+퀘스트보상값×0.4",
+    "formula": "챔프3명값+복제기3개값+10골드+퀘스트보상값×미확인",
     "meta_tier": "C",
     "methods": [
      "quest",
@@ -1816,8 +1759,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(퀘스트 보상) 별레벨21 달성 추정",
-     "probability": 0.4,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "quest_complete",
       "threshold"
@@ -1825,7 +1768,7 @@
     },
     "delay_turns": null,
     "effect_ko": "K/DA 프리즘 퀘스트, K/DA 챔피언 3명, 소형 챔피언 복제기 1개, 하급 챔피언 복제기 1개, 무료 새로고침 6회를 획득합니다. K/DA 챔피언 별 레벨 총합 21 달성!",
-    "formula": "챔프3명값+복제기2개값+리롤6값+퀘스트보상값×0.4",
+    "formula": "챔프3명값+복제기2개값+리롤6값+퀘스트보상값×미확인",
     "meta_tier": "C",
     "methods": [
      "quest",
@@ -1888,15 +1831,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "크기 배정은 무작위이나 효과 자체는 확정",
-     "probability": 1.0,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
     },
     "delay_turns": null,
     "effect_ko": "각 아군이 무작위로 커지거나 작아집니다. 커진 유닛은 최대 체력을 1.12, 공격력 및 주문력을 20% 얻습니다. 작아진 유닛은 내구력을 0.89, 공격 속도를 1.2 얻습니다.",
-    "formula": "아군수×[0.5×큰유닛스탯값+0.5×작은유닛스탯값]",
+    "formula": "아군수×[미확인×큰유닛스탯값+미확인×작은유닛스탯값]",
     "meta_tier": "A",
     "methods": [
      "stat"
@@ -1909,15 +1852,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(추가 체력) 장착 전제 추정",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "holding_item"
      ]
     },
     "delay_turns": null,
     "effect_ko": "거인의 허리띠 4개를 획득합니다. 거인의 허리띠가 추가 체력을 +85 제공합니다.",
-    "formula": "허리띠4×조합템값+장착수×추가체력85스탯값×0.95",
+    "formula": "허리띠4×조합템값+장착수×추가체력85스탯값×미확인",
     "meta_tier": "B",
     "methods": [
      "component_item",
@@ -1977,15 +1920,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(챔피언 복사본) 서로 다른 챔프 3명 이상 배치 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "각 플레이어 대상 전투 후 전장의 무작위 아군 챔피언 복사본 1개를 획득합니다. 서로 다른 챔피언이 3 명 미만일 경우, 대신 골드를 획득합니다.",
-    "formula": "전투수×(무작위아군복사본값×0.9+골드대체값×0.1)",
+    "formula": "전투수×(무작위아군복사본값×미확인+골드대체값×미확인)",
     "meta_tier": "B",
     "methods": [
      "champion",
@@ -2063,7 +2006,7 @@
     "random": true,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "4골드+조합아이템4×기준값+제거기 추정값"
+    "formula": "4골드+조합아이템4×기준값+제거기 미확인"
    },
    {
     "name_ko": "넘치는 대검",
@@ -2100,14 +2043,14 @@
      "types": [
       "loss"
      ],
-     "probability": 0.5,
-     "basis": "조건 부분은 패배 시 추가 피해, 패배 확률 약 절반 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "팀규모+2 가치-패배확률×추가 피해 추정값"
+    "formula": "팀규모+2 가치-패배확률×추가 피해 미확인"
    },
    {
     "name_ko": "호화로운 정기 구독",
@@ -2165,8 +2108,8 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.9,
-     "basis": "조건 부분은 대기석 아이템 보유 시 변환, 거의 항상 보유 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
@@ -2189,8 +2132,8 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.95,
-     "basis": "조건 부분은 전장 챔피언 배치 상태, 거의 항상 충족 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
@@ -2238,14 +2181,14 @@
       "kill",
       "level_reach"
      ],
-     "probability": 0.25,
-     "basis": "(7)활성+처치+10레벨 동시 달성 어려움 추정, 조건 부분은 퀘스트 보상"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "즉시 보상(챔피언3+조합2+10골드)+퀘스트 보상×0.25"
+    "formula": "즉시 보상(챔피언3+조합2+10골드)+퀘스트 보상×미확인"
    },
    {
     "name_ko": "펜타킬 프리즘 투어",
@@ -2266,14 +2209,14 @@
       "kill",
       "level_reach"
      ],
-     "probability": 0.25,
-     "basis": "(7)활성+처치+10레벨 동시 달성 어려움 추정, 조건 부분은 퀘스트 보상"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "즉시 보상(챔피언3+상자+7골드)+퀘스트 보상×0.25"
+    "formula": "즉시 보상(챔피언3+상자+7골드)+퀘스트 보상×미확인"
    },
    {
     "name_ko": "펜타킬 왕관",
@@ -2385,14 +2328,14 @@
       "chance_roll",
       "purchase"
      ],
-     "probability": 0.45,
-     "basis": "효과에 명시된 45%"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_trigger",
     "calculable": "full",
-    "formula": "유료 새로고침 수×0.45/(1-0.45)×리롤값"
+    "formula": "유료 새로고침 수×미확인/(1-0.45)×리롤값"
    },
    {
     "name_ko": "프리즘 운명",
@@ -2546,8 +2489,8 @@
      "types": [
       "combat_time"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분은 최대 중첩(전투 10초 지속), 대부분 전투가 그 이상 지속 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -2568,8 +2511,8 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.7,
-     "basis": "조건 부분은 사기 상태 인원수에 따른 라운드 골드, 전파 속도 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -2589,8 +2532,8 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.9,
-     "basis": "후방 2열 배치 구성 가능 추정, 조건 부분은 배치 의존 스탯"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -2632,8 +2575,8 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분은 최대 이자 구간 골드 보유 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -2654,8 +2597,8 @@
      "types": [
       "purchase"
      ],
-     "probability": 0.95,
-     "basis": "조건 부분은 경험치 구매 시 추가 XP, 구매 거의 확실 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -2833,8 +2776,8 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.95,
-     "basis": "조건 부분은 장착 아이템 수 비례 체력, 아이템 장착 거의 확실 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
@@ -2905,14 +2848,14 @@
       "win",
       "loss"
      ],
-     "probability": 0.3,
-     "basis": "(5)활성+승패 순서 달성 추정, 조건 부분은 퀘스트 보상"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "즉시 보상(챔피언3+조합3+2골드)+퀘스트 보상×0.3"
+    "formula": "즉시 보상(챔피언3+조합3+2골드)+퀘스트 보상×미확인"
    },
    {
     "name_ko": "True Damage 왕관",
@@ -2974,8 +2917,8 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.85,
-     "basis": "짝지어 고립 배치 구성 가능 추정, 조건 부분은 배치 의존 스탯"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -3004,7 +2947,7 @@
     "random": true,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "뒤집개값+조합아이템3×기준값+5골드"
+    "formula": "뒤집개 기본가치+상징고점·왕관추가 미확인+조합아이템3×기준값+5골드"
    },
    {
     "name_ko": "투자 전략 II",
@@ -3020,8 +2963,8 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분은 이자 획득 유지 시 체력·추가 이자 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -3043,8 +2986,8 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.6,
-     "basis": "조건 부분은 50골드 초과 보유 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -3066,8 +3009,8 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.7,
-     "basis": "45골드 지급으로 50골드 초과 유지가 더 쉬움 추정, 조건 부분은 리롤"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -3133,14 +3076,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.5,
-     "basis": "조건 부분은 3성 제작 제약의 기회비용 발생 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "복제기3개 값-3성 금지 기회비용×0.5"
+    "formula": "복제기3개 값-3성 금지 기회비용×미확인"
    },
    {
     "name_ko": "치명적인 칼날",
@@ -3155,8 +3098,8 @@
      "types": [
       "kill"
      ],
-     "probability": 0.9,
-     "basis": "조건 부분은 처치 관여 누적, 장착 캐리 기준 거의 확실 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -3207,7 +3150,7 @@
     "random": true,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "무작위 상징3×평균 상징값+재조합기 추정값+4골드"
+    "formula": "무작위 상징3×평균 상징값+재조합기 미확인+4골드"
    },
    {
     "name_ko": "특성 사다리",
@@ -3223,8 +3166,8 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.7,
-     "basis": "조건 부분은 고유 외 특성 2개 배치 달성 추정, 이후 단계는 더 어려움"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
@@ -3250,14 +3193,14 @@
       "chance_roll",
       "threshold"
      ],
-     "probability": 0.5,
-     "basis": "명시 50%는 골드 획득 부분, 35골드 달성 보상은 별도 추정 필요"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "상징+챔피언+추가효과 횟수×0.5골드+35골드 달성확률×(챔피언+완성아이템)"
+    "formula": "상징+챔피언+추가효과 횟수×미확인골드+35골드 달성확률×(챔피언+완성아이템)"
    },
    {
     "name_ko": "매니지먼트의 길+",
@@ -3277,14 +3220,14 @@
       "chance_roll",
       "threshold"
      ],
-     "probability": 0.5,
-     "basis": "명시 50%는 골드 획득 부분, 25골드 달성 보상은 별도 추정 필요"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "상징+챔피언+추가효과 횟수×0.5골드+25골드 달성확률×(챔피언+완성아이템)"
+    "formula": "상징+챔피언+추가효과 횟수×미확인골드+25골드 달성확률×(챔피언+완성아이템)"
    },
    {
     "name_ko": "세 발짝 더 빠르게",
@@ -3299,8 +3242,8 @@
      "types": [
       "loss"
      ],
-     "probability": 0.5,
-     "basis": "조건 부분은 다음 3전투 패배 보상, 패배 확률 약 절반 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
@@ -3439,14 +3382,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분은 도적의 장갑 제작·장착 시 최적화 효과 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "장갑2×기준값+4골드+최적화 기대가치×0.8"
+    "formula": "장갑2×기준값+4골드+최적화 기대가치×미확인"
    },
    {
     "name_ko": "행운의 장갑+",
@@ -3462,14 +3405,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분은 도적의 장갑 제작·장착 시 최적화 효과 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": 4,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "장갑2×기준값+장갑1(4전투 지연)+최적화 기대가치×0.8"
+    "formula": "장갑2×기준값+장갑1(4전투 지연)+최적화 기대가치×미확인"
    },
    {
     "name_ko": "혼돈의 부름",
@@ -3528,14 +3471,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.95,
-     "basis": "아이템 장착 전제, 장착 자체는 거의 확정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "유물가치+체력600·내구15% 스탯가치-팀슬롯1 비용+골드생성추정"
+    "formula": "유물가치+체력600·내구15% 스탯가치-팀슬롯1 비용+골드생성미확인"
    },
    {
     "name_ko": "금빛 운명",
@@ -3593,14 +3536,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.7,
-     "basis": "조건 부분(체력 50% 이하 도달) 전투 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "방마저10 기본+추가30×0.7의 스탯가치"
+    "formula": "방마저10 기본+추가30×미확인의 스탯가치"
    },
    {
     "name_ko": "폭발적인 성장",
@@ -3658,14 +3601,14 @@
       "no_item",
       "bench_empty"
      ],
-     "probability": 0.6,
-     "basis": "조건 부분(전투 후 대기석 아이템 비움) 충족 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "3골드+2XP×남은전투수×0.6"
+    "formula": "3골드+2XP×남은전투수×미확인"
    },
    {
     "name_ko": "재빠른 무장+",
@@ -3681,14 +3624,14 @@
       "no_item",
       "bench_empty"
      ],
-     "probability": 0.6,
-     "basis": "조건 부분(전투 후 대기석 아이템 비움) 충족 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "4골드+10XP+2XP×남은전투수×0.6"
+    "formula": "4골드+10XP+2XP×남은전투수×미확인"
    },
    {
     "name_ko": "슬쩍하기",
@@ -3704,14 +3647,14 @@
       "kill",
       "quest_complete"
      ],
-     "probability": 0.5,
-     "basis": "조건 부분(누적 21골드 가치 도달해 도적의 장갑 획득) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_round",
     "calculable": "estimate",
-    "formula": "라운드당 첫 처치 챔피언 평균가치×라운드수+도적의장갑×0.5"
+    "formula": "라운드당 첫 처치 챔피언 평균가치×라운드수+도적의장갑×미확인"
    },
    {
     "name_ko": "후방 설계도",
@@ -3747,14 +3690,14 @@
      "types": [
       "kill"
      ],
-     "probability": 0.6,
-     "basis": "조건 부분(처치 관여로 재발동) 발생 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "공속1.3 4초 스탯가치×(1+재발동기대횟수×0.6)"
+    "formula": "공속1.3 4초 스탯가치×(1+재발동기대횟수×미확인)"
    },
    {
     "name_ko": "극대화 빌드",
@@ -3769,14 +3712,14 @@
      "types": [
       "level_reach"
      ],
-     "probability": 0.65,
-     "basis": "조건 부분(9레벨 도달) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "새로고침10회+(새로고침3회+챔피언복제기)×0.65"
+    "formula": "새로고침10회+(새로고침3회+챔피언복제기)×미확인"
    },
    {
     "name_ko": "기다림의 미학",
@@ -3814,14 +3757,14 @@
      "types": [
       "kill"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분(처치 시 XP) 처치 발생 추정, 조합 아이템은 5전투 후 확정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": 5,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "처치수기대×1XP+조합아이템2개-5전투 팀규모1 손실추정"
+    "formula": "처치수기대×1XP+조합아이템2개-5전투 팀규모1 손실미확인"
    },
    {
     "name_ko": "인지 과부하",
@@ -3864,14 +3807,14 @@
       "quest_complete",
       "trait_active"
      ],
-     "probability": 0.7,
-     "basis": "조건 부분(신속타격대 운용 시 기본공격 누적 달성) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "직스·유나라가치+(완성아이템모루+12골드)×0.7"
+    "formula": "직스·유나라가치+(완성아이템모루+12골드)×미확인"
    },
    {
     "name_ko": "영원한 브론즈",
@@ -3886,8 +3829,8 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.8,
-     "basis": "브론즈 단계 특성 보유 전제 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -3909,14 +3852,14 @@
       "purchase",
       "level_reach"
      ],
-     "probability": 0.5,
-     "basis": "조건 부분(고유 5단계 해금 챔피언 2회 구매) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "추천아이템가치×구매횟수기대(최대2)×0.5"
+    "formula": "추천아이템가치×구매횟수기대(최대2)×미확인"
    },
    {
     "name_ko": "큰 꾸러미",
@@ -3957,14 +3900,14 @@
       "chance_roll",
       "trait_active"
      ],
-     "probability": 0.3,
-     "basis": "조건 부분(처치당 전리품 드롭, 치명타 확률 비례) 기대 확률 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "키아나가치+무법자처치수기대×0.3×전리품평균가치"
+    "formula": "키아나가치+무법자처치수기대×미확인×전리품평균가치"
    },
    {
     "name_ko": "마법 주사위",
@@ -3978,8 +3921,8 @@
      "types": [
       "chance_roll"
      ],
-     "probability": 1.0,
-     "basis": "보상 자체는 확정, 크기는 주사위 총합에 따라 무작위"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
@@ -4000,14 +3943,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분(아군 위험 시 출동) 발생 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "레넥톤가치+영웅변신 전투가치추정×0.8"
+    "formula": "레넥톤가치+영웅변신 전투가치미확인×미확인"
    },
    {
     "name_ko": "댄스 파티",
@@ -4024,8 +3967,8 @@
       "chance_roll",
       "trait_active"
      ],
-     "probability": 0.05,
-     "basis": "명시 확률 5%(생존자당, 안무가당 +15%), 승리 조건 별도"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
@@ -4067,14 +4010,14 @@
      "types": [
       "level_reach"
      ],
-     "probability": 0.85,
-     "basis": "조건 부분(8레벨 도달) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "새로고침20회×0.85"
+    "formula": "새로고침20회×미확인"
    },
    {
     "name_ko": "고단수 II",
@@ -4088,8 +4031,8 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.9,
-     "basis": "특성 공유 아군 존재 전제 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4109,8 +4052,8 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.6,
-     "basis": "조건 부분(마나 2200 누적 달성, 최대 3회) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
@@ -4131,14 +4074,14 @@
      "types": [
       "level_reach"
      ],
-     "probability": 0.55,
-     "basis": "조건 부분(6레벨 거의 확정, 9레벨 도달) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "2단계2성가치+조합아이템×0.95+5단계2성가치×0.55"
+    "formula": "2단계2성가치+조합아이템×미확인+5단계2성가치×미확인"
    },
    {
     "name_ko": "전사 출격 II",
@@ -4154,8 +4097,8 @@
       "threshold",
       "trait_active"
      ],
-     "probability": 0.65,
-     "basis": "조건 부분(체력 50% 이하에서 두 배) 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4183,7 +4126,7 @@
     "random": false,
     "repeat": "per_round",
     "calculable": "estimate",
-    "formula": "3골드+3골드×남은라운드수-이자손실추정"
+    "formula": "3골드+3골드×남은라운드수-이자손실미확인"
    },
    {
     "name_ko": "무한한 보호",
@@ -4200,14 +4143,14 @@
       "threshold",
       "positioning"
      ],
-     "probability": 0.95,
-     "basis": "조건 부분(스테이지 3-7 도달) 거의 확정 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "5골드+(유물가치+보호막15% 스탯가치)×0.95"
+    "formula": "5골드+(유물가치+보호막15% 스탯가치)×미확인"
    },
    {
     "name_ko": "전기 충전 II",
@@ -4221,14 +4164,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.9,
-     "basis": "조건 부분(4회 피격 누적) 전투 중 발생 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "55~110 피해×발동횟수기대의 전투가치추정"
+    "formula": "55~110 피해×발동횟수기대의 전투가치미확인"
    },
    {
     "name_ko": "에스프레소",
@@ -4243,14 +4186,14 @@
      "types": [
       "combat_time"
      ],
-     "probability": 0.75,
-     "basis": "조건 부분(전투 12초 지속) 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "곡궁가치+공속1.1 스탯가치+추가공속×0.75"
+    "formula": "곡궁가치+공속1.1 스탯가치+추가공속×미확인"
    },
    {
     "name_ko": "임시변통 방어구 II",
@@ -4264,8 +4207,8 @@
      "types": [
       "no_item"
      ],
-     "probability": 0.6,
-     "basis": "아이템 없는 챔피언 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4286,14 +4229,14 @@
      "types": [
       "survive"
      ],
-     "probability": 0.7,
-     "basis": "조건 부분(훈련 봇 생존) 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "피해전가 전투가치추정×봇생존비율0.7"
+    "formula": "피해전가 전투가치미확인×봇생존비율0.7"
    },
    {
     "name_ko": "밤새도록 락",
@@ -4310,14 +4253,14 @@
       "survive",
       "trait_active"
      ],
-     "probability": 0.7,
-     "basis": "조건 부분(지옥의 우상 생존 시간) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "챔피언3명가치+공주10% 스탯가치+생존2초당1% 누적추정"
+    "formula": "챔피언3명가치+공주10% 스탯가치+생존2초당1% 누적미확인"
    },
    {
     "name_ko": "무작위 상자 II",
@@ -4377,8 +4320,8 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.9,
-     "basis": "인접 배치 전제 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4401,14 +4344,14 @@
       "trait_active",
       "combat_time"
      ],
-     "probability": 0.8,
-     "basis": "Ionic Spark 챔피언 배치 전제 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "챔피언3명가치+3초마다 최대체력(5%+1%×배치수) 피해 전투가치추정"
+    "formula": "챔피언3명가치+3초마다 최대체력(5%+1%×배치수) 피해 전투가치미확인"
    },
    {
     "name_ko": "실컷 울어봐라",
@@ -4423,14 +4366,14 @@
      "types": [
       "combat_time"
      ],
-     "probability": 0.75,
-     "basis": "조건 부분(전투 12초 지속) 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "여신의눈물가치+마나재생1 스탯가치+추가마나재생×0.75"
+    "formula": "여신의눈물가치+마나재생1 스탯가치+추가마나재생×미확인"
    },
    {
     "name_ko": "반짝이는 것들",
@@ -4492,8 +4435,8 @@
       "positioning",
       "holding_item"
      ],
-     "probability": 0.85,
-     "basis": "장착·같은 열 배치 전제 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4513,14 +4456,14 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.9,
-     "basis": "후방 1열 배치 전제 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "피해증폭25% 스탯가치×후방배치수기대-체력20% 손실추정"
+    "formula": "피해증폭25% 스탯가치×후방배치수기대-체력20% 손실미확인"
    },
    {
     "name_ko": "끈질긴 연구",
@@ -4535,8 +4478,8 @@
       "win",
       "loss"
      ],
-     "probability": 1.0,
-     "basis": "승패 무관 지급 확정, 승리2·패배3"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4557,14 +4500,14 @@
      "types": [
       "quest_complete"
      ],
-     "probability": 0.5,
-     "basis": "조건 부분(치트 코드 순서 수행 성공) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_stage",
     "calculable": "estimate",
-    "formula": "스테이지당 보상평균가치×0.5×남은스테이지수"
+    "formula": "스테이지당 보상평균가치×미확인×남은스테이지수"
    },
    {
     "name_ko": "재빠른 더블 킬",
@@ -4579,14 +4522,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.85,
-     "basis": "조건 부분(플레이어 2명 탈락 시점 도달) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "완성아이템가치+40골드×0.85"
+    "formula": "완성아이템가치+40골드×미확인"
    },
    {
     "name_ko": "영웅 꾸러미",
@@ -4669,8 +4612,8 @@
       "threshold",
       "trait_active"
      ],
-     "probability": 0.7,
-     "basis": "조건 부분(마나 총 650 사용 누적) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4713,14 +4656,14 @@
       "combat_time",
       "positioning"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분(전투 지속·인접 아군 존재) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "완성아이템가치+5초마다 잃은체력8% 회복 전투가치추정"
+    "formula": "완성아이템가치+5초마다 잃은체력8% 회복 전투가치미확인"
    },
    {
     "name_ko": "허리띠 제작자 II",
@@ -4821,8 +4764,8 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.95,
-     "basis": "아이템 장착 전제, 장착 자체는 거의 확정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4842,8 +4785,8 @@
      "types": [
       "level_reach"
      ],
-     "probability": 0.8,
-     "basis": "조건 부분(5~8레벨 도달, 8레벨이 주된 불확실성) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4863,8 +4806,8 @@
      "types": [
       "kill"
      ],
-     "probability": 0.9,
-     "basis": "조건 부분(다음 2라운드 적 처치 발생) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4887,14 +4830,14 @@
       "trait_active",
       "threshold"
      ],
-     "probability": 0.6,
-     "basis": "조건 부분(HEARTSTEEL 3명 이하 운용) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "챔피언2명가치+추가효과125% 증가분 전투가치추정×0.6"
+    "formula": "챔피언2명가치+추가효과125% 증가분 전투가치미확인×미확인"
    },
    {
     "name_ko": "검 제작자 II",
@@ -4931,14 +4874,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.85,
-     "basis": "조건 부분(플레이어 전투 8회 후 도달) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": 8,
     "random": true,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "완성아이템1개+조합아이템1개×0.85+분해효과추정"
+    "formula": "완성아이템1개+조합아이템1개×미확인+분해효과미확인"
    },
    {
     "name_ko": "재활용 쓰레기통+",
@@ -4954,14 +4897,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.95,
-     "basis": "조건 부분(플레이어 전투 4회 후 도달) 거의 확정 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": 4,
     "random": true,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "완성아이템1개+조합아이템1개×0.95+분해효과추정"
+    "formula": "완성아이템1개+조합아이템1개×미확인+분해효과미확인"
    },
    {
     "name_ko": "시계태엽 윤활유",
@@ -4975,8 +4918,8 @@
      "types": [
       "combat_time"
      ],
-     "probability": 0.9,
-     "basis": "전투 3초 이상 지속 전제 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
@@ -4998,14 +4941,14 @@
       "threshold",
       "holding_item"
      ],
-     "probability": 0.5,
-     "basis": "조건 부분(장착 유닛 주문력 2.1 이상) 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "완성아이템가치+마나재생2 스탯가치×0.5"
+    "formula": "완성아이템가치+마나재생2 스탯가치×미확인"
    },
    {
     "name_ko": "보석 연꽃",
@@ -5041,14 +4984,14 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.7,
-     "basis": "밴드 2개 이상 활성화 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "아군수×공격력/주문력18% 스탯가치×0.7"
+    "formula": "아군수×공격력/주문력18% 스탯가치×미확인"
    },
    {
     "name_ko": "희귀 컬렉션",
@@ -5062,14 +5005,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.8,
-     "basis": "서로 다른 해금 챔피언 배치 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "해금챔피언수×(체력40+공격속도3%) 스탯가치×0.8"
+    "formula": "해금챔피언수×(체력40+공격속도3%) 스탯가치×미확인"
    },
    {
     "name_ko": "능력치 더하기 능력치 II",
@@ -5107,14 +5050,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.9,
-     "basis": "조건부분인 대기석 아이템 변환 활용 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_round",
     "calculable": "estimate",
-    "formula": "조합아이템2×스테이지기준값+1골드+대기석 변환가치×0.9"
+    "formula": "조합아이템2×스테이지기준값+1골드+대기석 변환가치×미확인"
    },
    {
     "name_ko": "판도라의 아이템 II+",
@@ -5130,14 +5073,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.9,
-     "basis": "조건부분인 대기석 아이템 변환 활용 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_round",
     "calculable": "estimate",
-    "formula": "조합아이템2×스테이지기준값+4골드+대기석 변환가치×0.9"
+    "formula": "조합아이템2×스테이지기준값+4골드+대기석 변환가치×미확인"
    },
    {
     "name_ko": "판도라의 아이템 II++",
@@ -5153,14 +5096,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.9,
-     "basis": "조건부분인 대기석 아이템 변환 활용 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_round",
     "calculable": "estimate",
-    "formula": "조합아이템2×스테이지기준값+7골드+대기석 변환가치×0.9"
+    "formula": "조합아이템2×스테이지기준값+7골드+대기석 변환가치×미확인"
    },
    {
     "name_ko": "돈독",
@@ -5219,14 +5162,14 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.85,
-     "basis": "조건부분인 매니저 칸 배치 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": 4,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "매니저칸2 가치+매니저 스탯가치×0.85+챔피언2명 가치(4라운드 지연 할인)"
+    "formula": "매니저칸2 가치+매니저 스탯가치×미확인+챔피언2명 가치(4라운드 지연 할인)"
    },
    {
     "name_ko": "투자자 관리+",
@@ -5243,14 +5186,14 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.85,
-     "basis": "조건부분인 매니저 칸 배치 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "매니저칸2 가치+매니저 스탯가치×0.85+챔피언2명 가치"
+    "formula": "매니저칸2 가치+매니저 스탯가치×미확인+챔피언2명 가치"
    },
    {
     "name_ko": "피냐타",
@@ -5266,14 +5209,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.9,
-     "basis": "전투당 훈련 봇 피해 700 누적 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "훈련봇+거인의허리띠3 가치+전투당피해/700 골드×전투수×0.9"
+    "formula": "훈련봇+거인의허리띠3 가치+전투당피해/700 골드×전투수×미확인"
    },
    {
     "name_ko": "계산된 패배",
@@ -5288,14 +5231,14 @@
      "types": [
       "loss"
      ],
-     "probability": 0.5,
-     "basis": "플레이어 전투 패배 확률 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "(2골드+새로고침1회 가치)×패배확률0.5×전투수"
+    "formula": "(2골드+새로고침1회 가치)×패배확률미확인×전투수"
    },
    {
     "name_ko": "구덩이에 굴복하라",
@@ -5309,14 +5252,14 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.7,
-     "basis": "아군이 구덩이에 머무는 시간 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "구덩이 아군수×초당3% 누적 스탯가치×0.7"
+    "formula": "구덩이 아군수×초당3% 누적 스탯가치×미확인"
    },
    {
     "name_ko": "적을 알라",
@@ -5331,14 +5274,14 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.3,
-     "basis": "조건부분인 15% 증가분 충족 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "피해증폭8% 스탯가치+추가7%×0.3+상대정보 가치"
+    "formula": "피해증폭8% 스탯가치+추가7%×미확인+상대정보 가치"
    },
    {
     "name_ko": "란두인의 예언",
@@ -5353,14 +5296,14 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.9,
-     "basis": "조건부분인 1칸 이내 아군 배치 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "유물가치+인접아군수×방어력/마법저항력33 스탯가치×0.9"
+    "formula": "유물가치+인접아군수×방어력/마법저항력33 스탯가치×미확인"
    },
    {
     "name_ko": "출정",
@@ -5376,14 +5319,14 @@
      "types": [
       "quest_complete"
      ],
-     "probability": 0.85,
-     "basis": "플레이어 피해 80 누적 달성 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "2단계2성 챔피언 가치+상자(고단계챔피언+아이템) 가치×0.85"
+    "formula": "2단계2성 챔피언 가치+상자(고단계챔피언+아이템) 가치×미확인"
    },
    {
     "name_ko": "요리용 냄비",
@@ -5398,14 +5341,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.9,
-     "basis": "프라이팬/뒤집개 장착 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_round",
     "calculable": "partial",
-    "formula": "프라이팬 가치+라운드수×장착아군수×체력70 영구가치×0.9"
+    "formula": "프라이팬 기본가치+상징고점·왕관추가 미확인+라운드수·장착아군수 미확인"
    },
    {
     "name_ko": "천상의 축복 II",
@@ -5441,14 +5384,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.8,
-     "basis": "이자 획득 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "즉시3골드+저장된 이자합×1.25×0.8"
+    "formula": "즉시3골드+저장된 이자합×1.25×미확인"
    },
    {
     "name_ko": "사이버네틱 통신",
@@ -5463,14 +5406,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.7,
-     "basis": "아이템 장착 아군 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "장착아군수×(체력100+마나재생2) 스탯가치×0.7+여신의눈물 가치"
+    "formula": "장착아군수×(체력100+마나재생2) 스탯가치×미확인+여신의눈물 가치"
    },
    {
     "name_ko": "사이버네틱 이식술",
@@ -5485,14 +5428,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.7,
-     "basis": "아이템 장착 아군 비율 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "장착아군수×(체력100+공격력15%) 스탯가치×0.7+B.F.대검 가치"
+    "formula": "장착아군수×(체력100+공격력15%) 스탯가치×미확인+B.F.대검 가치"
    },
    {
     "name_ko": "무장한 관대함",
@@ -5507,14 +5450,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.95,
-     "basis": "마법공학 총검 장착 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "마법공학총검 가치+두번째대상 회복75% 추가가치×0.95"
+    "formula": "마법공학총검 가치+두번째대상 회복75% 추가가치×미확인"
    },
    {
     "name_ko": "영원히 불타는 빛",
@@ -5530,14 +5473,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.8,
-     "basis": "팬의 선물 누적 및 해당 챔피언 배치 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "(5%+팬선물/50×1%) 스탯가치×0.8+챔피언3명 가치"
+    "formula": "(5%+팬선물/50×1%) 스탯가치×미확인+챔피언3명 가치"
    },
    {
     "name_ko": "지팡이 제작자 II",
@@ -5661,14 +5604,14 @@
      "types": [
       "purchase"
      ],
-     "probability": 0.95,
-     "basis": "다음 1단계 챔피언 구매 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "(1단계3성 가치-구매비용)×0.95+2골드"
+    "formula": "(1단계3성 가치-구매비용)×미확인+2골드"
    },
    {
     "name_ko": "휴대용 대장간",
@@ -5705,14 +5648,14 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.85,
-     "basis": "HEARTSTEEL 최애 활성화 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "HEARTSTEEL 추가효과×150% 스탯가치×0.85+챔피언3명 가치"
+    "formula": "HEARTSTEEL 추가효과×150% 스탯가치×미확인+챔피언3명 가치"
    },
    {
     "name_ko": "티버! 무대가 안 보여",
@@ -5728,14 +5671,14 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.9,
-     "basis": "애니와 티버 배치 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "애니 가치+티버 해금/변신 평균 가치×0.9"
+    "formula": "애니 가치+티버 해금/변신 평균 가치×미확인"
    },
    {
     "name_ko": "교환의 장",
@@ -5794,14 +5737,14 @@
      "types": [
       "death"
      ],
-     "probability": 0.95,
-     "basis": "아군 3명 사망 및 조각상 사망 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "조각상 매료4초 평균 가치×0.95+챔피언2명 가치"
+    "formula": "조각상 매료4초 평균 가치×미확인+챔피언2명 가치"
    },
    {
     "name_ko": "엄청나게 이로운 효과!",
@@ -5836,14 +5779,14 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.8,
-     "basis": "짝지어 고립 배치 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "해당아군수×(내구력0.95+피해증폭8%) 스탯가치×0.8"
+    "formula": "해당아군수×(내구력0.95+피해증폭8%) 스탯가치×미확인"
    },
    {
     "name_ko": "이 몸 등장",
@@ -5859,14 +5802,14 @@
      "types": [
       "kill"
      ],
-     "probability": 0.8,
-     "basis": "조건부분인 처치 관여 5회 누적 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "챔피언십칸 가치+(피해증폭15%+공격속도1.15) 스탯가치+처치관여/5 골드×0.8"
+    "formula": "챔피언십칸 스탯 원점수(피해증폭15%+공격속도15%) 범위계수 미확인+이동제약 손실확률 미확인+처치관여/5 골드 총액 미확인"
    },
    {
     "name_ko": "U.R.F",
@@ -5881,14 +5824,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.85,
-     "basis": "뒤집개/프라이팬 장착 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "뒤집개 가치+장착수×(공격속도20%+마나재생3) 스탯가치×0.85"
+    "formula": "뒤집개 기본가치(아이템2점×스테이지기준값)+상징고점·왕관추가 미확인-아이템칸소모 미확인+보유자스탯 원점수(공격속도20%+마나재생3) 범위계수 미확인"
    },
    {
     "name_ko": "절정 II",
@@ -5902,14 +5845,14 @@
      "types": [
       "combat_time"
      ],
-     "probability": 0.75,
-     "basis": "전투 12초 지속 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "(아군 회복16%+적 고정피해12%) 가치×0.75×전투수"
+    "formula": "(아군 회복16%+적 고정피해12%) 가치×미확인×전투수"
    },
    {
     "name_ko": "아케인 빅토르이!",
@@ -5923,14 +5866,14 @@
      "types": [
       "combat_time"
      ],
-     "probability": 0.7,
-     "basis": "전투 8초 지속 추정, 18초 반복은 더 낮음"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "적 전체 기절1.5초 평균 가치×0.7+18초 반복 가치"
+    "formula": "적 전체 기절1.5초 평균 가치×미확인+18초 반복 가치"
    },
    {
     "name_ko": "단일 조합 사수",
@@ -5945,14 +5888,14 @@
      "types": [
       "survive"
      ],
-     "probability": 0.95,
-     "basis": "플레이어 전투 참여 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "전투수×(체력1%+공격력/주문력1%) 영구 스탯가치×0.95-판매/대기석 제약 가치"
+    "formula": "전투수×(체력1%+공격력/주문력1%) 영구 스탯가치×미확인-판매/대기석 제약 가치"
    },
    {
     "name_ko": "거친 질주",
@@ -5969,14 +5912,14 @@
      "types": [
       "no_item"
      ],
-     "probability": 0.8,
-     "basis": "아이템 3개 미만 K/DA 챔피언 2명 배치 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "estimate",
-    "formula": "임시아이템2개 전투가치+체력30 스탯가치, ×0.8+챔피언2명 가치"
+    "formula": "임시아이템2개 전투가치+체력30 스탯가치, ×미확인+챔피언2명 가치"
    },
    {
     "name_ko": "폭풍의 결집",
@@ -5992,14 +5935,14 @@
      "types": [
       "kill"
      ],
-     "probability": 0.7,
-     "basis": "펜타킬 처형 발생 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "처형횟수×펜타킬아군수×체력8 영구가치×0.7+챔피언3명 가치"
+    "formula": "처형횟수×펜타킬아군수×체력8 영구가치×미확인+챔피언3명 가치"
    },
    {
     "name_ko": "도금 강철",
@@ -6014,14 +5957,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.9,
-     "basis": "조건부분인 5단계 챔피언 배치 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "5단계 챔피언2명 가치+1~4단계 아군수×내구력8% 스탯가치×0.9"
+    "formula": "5단계 챔피언2명 가치+1~4단계 아군수×내구력8% 스탯가치×미확인"
    },
    {
     "name_ko": "고독한 방패",
@@ -6036,14 +5979,14 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.75,
-     "basis": "조건부분인 가로 열 단독 배치 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "가고일돌갑옷 가치+최대체력1.17 스탯가치×0.75"
+    "formula": "가고일돌갑옷 가치+최대체력1.17 스탯가치×미확인"
    },
    {
     "name_ko": "투자 전략",
@@ -6059,14 +6002,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.8,
-     "basis": "이자 획득 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "이자골드합×아군수×최대체력8 영구가치×0.8+즉시3골드"
+    "formula": "이자골드합×아군수×최대체력8 영구가치×미확인+즉시3골드"
    },
    {
     "name_ko": "뻗어가는 뿌리",
@@ -6211,14 +6154,14 @@
      "types": [
       "combat_time"
      ],
-     "probability": 0.75,
-     "basis": "전투 12초 지속 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "아군수×피해증폭35% 스탯가치×0.75"
+    "formula": "아군수×피해증폭35% 스탯가치×미확인"
    },
    {
     "name_ko": "별의 힘",
@@ -6233,14 +6176,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.7,
-     "basis": "K/DA 챔피언 2성 업그레이드 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "업그레이드횟수×K/DA 챔피언1명 가치×0.7+챔피언2명 가치"
+    "formula": "업그레이드횟수×K/DA 챔피언1명 가치×미확인+챔피언2명 가치"
    },
    {
     "name_ko": "시간 건너뛰기",
@@ -6277,14 +6220,14 @@
      "types": [
       "positioning"
      ],
-     "probability": 0.85,
-     "basis": "조건부분인 같은 열 2칸 내 아군 배치 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "지크의전령 가치+해당아군수×공격속도1.33 스탯가치×0.85"
+    "formula": "지크의전령 가치+해당아군수×공격속도1.33 스탯가치×미확인"
    },
    {
     "name_ko": "맑은 정신",
@@ -6298,14 +6241,14 @@
      "types": [
       "bench_empty"
      ],
-     "probability": 0.5,
-     "basis": "전투 종료 시 대기석 비움 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "전투수×경험치3 가치×0.5"
+    "formula": "전투수×경험치3 가치×미확인"
    },
    {
     "name_ko": "어수선한 마음",
@@ -6320,14 +6263,14 @@
      "types": [
       "bench_full"
      ],
-     "probability": 0.5,
-     "basis": "조건부분인 전투 종료 시 대기석 가득 참 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "1단계 챔피언4명 가치+전투수×경험치3 가치×0.5"
+    "formula": "1단계 챔피언4명 가치+전투수×경험치3 가치×미확인"
    },
    {
     "name_ko": "즈롯 차원문",
@@ -6342,14 +6285,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.95,
-     "basis": "즈롯 차원문 장착 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "estimate",
-    "formula": "즈롯차원문+공허생물 소환 평균 가치×0.95"
+    "formula": "즈롯차원문+공허생물 소환 평균 가치×미확인"
    },
    {
     "name_ko": "갑옷 받침대",
@@ -6387,14 +6330,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.6,
-     "basis": "조건부분인 하이퍼팝 열광 250개 누적 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_stage",
     "calculable": "partial",
-    "formula": "스테이지수×(새로고침2회+열광/250회) 가치, 추가분×0.6+2성 직스 가치"
+    "formula": "스테이지수×(새로고침2회+열광/250회) 가치, 추가분×미확인+2성 직스 가치"
    },
    {
     "name_ko": "강철의 심장",
@@ -6409,14 +6352,14 @@
      "types": [
       "survive"
      ],
-     "probability": 0.8,
-     "basis": "장착 유닛 10초 생존 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "굳건한심장 가치+생존10초횟수×최대체력18 영구가치×0.8"
+    "formula": "굳건한심장 가치+생존10초횟수×최대체력18 영구가치×미확인"
    },
    {
     "name_ko": "문제가 두 배",
@@ -6431,14 +6374,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.6,
-     "basis": "동일 챔피언 정확히 2명 배치 및 3성 업그레이드 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "2명×(공격력/주문력30%+방마저30) 스탯가치×0.6+3성시 동일2성 가치×0.6"
+    "formula": "2명×(공격력/주문력30%+방마저30) 스탯가치×미확인+3성시 동일2성 가치×미확인"
    },
    {
     "name_ko": "2인조",
@@ -6476,14 +6419,14 @@
      "types": [
       "kill"
      ],
-     "probability": 0.7,
-     "basis": "처치 관여 2회 누적 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "처치관여/2×(체력15+공격력/주문력2%) 영구가치×0.7+챔피언3명 가치"
+    "formula": "처치관여/2×(체력15+공격력/주문력2%) 영구가치×미확인+챔피언3명 가치"
    },
    {
     "name_ko": "3단계 군단",
@@ -6498,14 +6441,14 @@
      "types": [
       "holding_item"
      ],
-     "probability": 0.85,
-     "basis": "3단계/상징 장착 아군 배치 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "상징 가치+해당아군수×(체력150+공격속도1.12) 스탯가치×0.85"
+    "formula": "상징 가치+해당아군수×(체력150+공격속도1.12) 스탯가치×미확인"
    },
    {
     "name_ko": "추가 선물",
@@ -6520,14 +6463,14 @@
      "types": [
       "chance_roll"
      ],
-     "probability": 0.35,
-     "basis": "효과에 명시된 35% 확률"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "회색전리품구1개 가치+전리품구개봉수×0.35×회색전리품구 평균 가치"
+    "formula": "회색전리품구1개 가치+전리품구개봉수×미확인×회색전리품구 평균 가치"
    },
    {
     "name_ko": "추가 선물+",
@@ -6542,14 +6485,14 @@
      "types": [
       "chance_roll"
      ],
-     "probability": 0.35,
-     "basis": "효과에 명시된 35% 확률"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "per_trigger",
     "calculable": "estimate",
-    "formula": "회색전리품구2개 가치+전리품구개봉수×0.35×회색전리품구 평균 가치"
+    "formula": "회색전리품구2개 가치+전리품구개봉수×미확인×회색전리품구 평균 가치"
    },
    {
     "name_ko": "후반 성장",
@@ -6564,14 +6507,14 @@
      "types": [
       "threshold"
      ],
-     "probability": 0.6,
-     "basis": "조건부분인 5단계 챔피언 보유 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_combat",
     "calculable": "partial",
-    "formula": "전투수×경험치2 가치+5단계아군수×(체력1.12+공격속도1.12) 스탯가치×0.6"
+    "formula": "전투수×경험치2 가치+5단계아군수×(체력1.12+공격속도1.12) 스탯가치×미확인"
    },
    {
     "name_ko": "조기 교육",
@@ -6629,14 +6572,14 @@
      "types": [
       "purchase"
      ],
-     "probability": 0.9,
-     "basis": "4단계 2성 챔피언 구매 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": true,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "16골드+(4단계2성 가치-구매비용)×0.9"
+    "formula": "16골드+(4단계2성 가치-구매비용)×미확인"
    },
    {
     "name_ko": "회복의 구 II",
@@ -6650,14 +6593,14 @@
      "types": [
       "death"
      ],
-     "probability": 0.95,
-     "basis": "적 사망 발생 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "per_trigger",
     "calculable": "partial",
-    "formula": "적사망횟수×체력575 회복가치×0.95"
+    "formula": "적사망횟수×체력575 회복가치×미확인"
    },
    {
     "name_ko": "이거나 들어봐",
@@ -6673,14 +6616,14 @@
      "types": [
       "trait_active"
      ],
-     "probability": 0.85,
-     "basis": "재즈 특성 활성화 유지 추정"
+     "probability": null,
+     "basis": "조건 충족 확률 근거 없음·미확인"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
     "calculable": "partial",
-    "formula": "재즈 특성효과×150% 스탯가치×0.85+챔피언2명 가치"
+    "formula": "재즈 특성효과×150% 스탯가치×미확인+챔피언2명 가치"
    },
    {
     "calculable": "full",
@@ -6733,15 +6676,15 @@
    {
     "calculable": "full",
     "conditional": {
-     "basis": "조건 부분(추가 2개)의 충족 확률 추정: 게임 중 누적 마나 7000 도달 가능성 높음",
-     "probability": 0.85,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "여신의 눈물 1개를 획득합니다. 아군 챔피언이 마나를 7000 사용하면 2개 더 획득합니다.",
-    "formula": "조합아이템1개가치+조합아이템2개가치×0.85",
+    "formula": "조합아이템1개가치+조합아이템2개가치×미확인",
     "meta_tier": "A",
     "methods": [
      "component_item",
@@ -6755,15 +6698,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(모루 변환)의 충족 확률 추정: 이후 조합 아이템 획득 거의 확실",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "조합 아이템을 획득할 때마다, 대신 조합 아이템 모루를 획득합니다. 무작위 조합 아이템 1개를 획득합니다. 모루가 4개의 선택지를 제시합니다.",
-    "formula": "조합아이템1개가치+모루선택프리미엄추정값×이후조합획득예상횟수×0.95",
+    "formula": "조합아이템1개가치+모루선택프리미엄미확인×이후조합획득예상횟수×미확인",
     "meta_tier": "A",
     "methods": [
      "component_item"
@@ -6784,7 +6727,7 @@
     },
     "delay_turns": null,
     "effect_ko": "올라프를 획득합니다. 가장 강한 아군 올라프가 공격력 원거리 딜러로 변하며 사용할 때마다 강화되는 단일 대상 스킬을 얻습니다.",
-    "formula": "올라프가치+영웅변환강화추정값",
+    "formula": "올라프가치+영웅변환강화미확인",
     "meta_tier": "C",
     "methods": [
      "champion",
@@ -6863,15 +6806,15 @@
    {
     "calculable": "full",
     "conditional": {
-     "basis": "조건 부분(추가 2개)의 충족 확률 추정: 물리 피해 누적 65000은 조합 의존적",
-     "probability": 0.7,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "B.F. 대검 1개를 획득합니다. 아군 챔피언이 65000의 물리 피해를 입히면 2개 더 획득합니다.",
-    "formula": "조합아이템1개가치+조합아이템2개가치×0.7",
+    "formula": "조합아이템1개가치+조합아이템2개가치×미확인",
     "meta_tier": "A",
     "methods": [
      "component_item",
@@ -6929,15 +6872,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "활성화 특성 보유 거의 확실, 특성 수에 비례",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active"
      ]
     },
     "delay_turns": null,
     "effect_ko": "활성화된 고유 특성이 아닌 특성 하나당 아군이 공격력을 1.5% 및 주문력을 1.5% 얻습니다.",
-    "formula": "활성특성수×(공격력1.5%+주문력1.5%)스탯가치×0.95",
+    "formula": "활성특성수×(공격력1.5%+주문력1.5%)스탯가치×미확인",
     "meta_tier": "A",
     "methods": [
      "stat",
@@ -6951,15 +6894,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "전방 배치 아군 보유 가능성 높음, 인원수에 비례",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "positioning"
      ]
     },
     "delay_turns": null,
     "effect_ko": "아군이 전방에서 전투를 시작하는 아군 하나당 체력을 30 얻습니다.",
-    "formula": "전방아군수×체력30스탯가치×0.9",
+    "formula": "전방아군수×체력30스탯가치×미확인",
     "meta_tier": "A",
     "methods": [
      "stat"
@@ -6980,7 +6923,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 상징 1개를 획득합니다.",
-    "formula": "무작위상징평균가치추정값",
+    "formula": "무작위상징평균가치미확인",
     "meta_tier": "B",
     "methods": [
      "emblem"
@@ -7001,7 +6944,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 상징과 재조합기를 획득합니다.",
-    "formula": "무작위상징평균가치추정값+재조합기가치",
+    "formula": "무작위상징평균가치미확인+재조합기가치",
     "meta_tier": "B",
     "methods": [
      "emblem",
@@ -7015,15 +6958,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "특성 공유 아군 보유 거의 확실, 공유 수에 비례",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "trait_active"
      ]
     },
     "delay_turns": null,
     "effect_ko": "챔피언이 특성을 공유하는 아군 하나당 공격력을 1%, 주문력을 1%, 방어력을 1.5, 마법 저항력을 1.5 얻습니다.",
-    "formula": "평균특성공유수×(공격력1%+주문력1%+방어력1.5+마법저항력1.5)스탯가치×0.95",
+    "formula": "평균특성공유수×(공격력1%+주문력1%+방어력1.5+마법저항력1.5)스탯가치×미확인",
     "meta_tier": "B",
     "methods": [
      "stat",
@@ -7058,8 +7001,8 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분(두 배 효과)의 충족 확률 추정: 전투 중 체력 50% 이하 구간 비중",
-     "probability": 0.6,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold",
       "trait_active"
@@ -7067,7 +7010,7 @@
     },
     "delay_turns": null,
     "effect_ko": "아군 전사와 암살자가 공격 속도를 10% 얻고 이동 속도가 증가합니다. 이 효과는 체력이 50% 아래일 때 두 배가 됩니다.",
-    "formula": "전사·암살자수×공격속도10%스탯가치×(1+0.6)+이동속도추정값",
+    "formula": "전사·암살자수×공격속도10%스탯가치×(1+0.6)+이동속도미확인",
     "meta_tier": "B",
     "methods": [
      "stat",
@@ -7102,15 +7045,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "전투 7회 생존·도달 확률 추정, 이후 반복도 생존 의존",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": 7,
     "effect_ko": "플레이어 대상 전투 7회마다 완성 아이템 모루를 획득합니다.",
-    "formula": "완성아이템모루가치×예상획득횟수×0.9",
+    "formula": "완성아이템모루가치×예상획득횟수×미확인",
     "meta_tier": "S",
     "methods": [
      "completed_item"
@@ -7144,15 +7087,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "이후 완성 아이템 제작 거의 확실, 제작 횟수에 비례",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "완성 아이템을 만들 때마다 새로고침을 2회 얻습니다.",
-    "formula": "예상완성제작횟수×새로고침2회가치×0.95",
+    "formula": "예상완성제작횟수×새로고침2회가치×미확인",
     "meta_tier": "B",
     "methods": [
      "reroll"
@@ -7165,15 +7108,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(처치 누적 강화)의 충족 확률 추정: 케넨 처치 발생 가능성",
-     "probability": 0.8,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "kill"
      ]
     },
     "delay_turns": null,
     "effect_ko": "케넨을 획득합니다. 가장 강한 아군 케넨이 주문력 암살자로 변하고 적을 처치할 때마다 스킬에 영구히 고정 피해가 추가됩니다.",
-    "formula": "케넨가치+영웅변환추정값+처치누적강화추정값×0.8",
+    "formula": "케넨가치+영웅변환미확인+처치누적강화미확인×미확인",
     "meta_tier": "B",
     "methods": [
      "champion",
@@ -7187,15 +7130,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "전투 중 피격 4회 누적 거의 확실, 발동 횟수에 비례",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "아군이 4번 공격당할 때마다 주변 적에게 25~80(현재 스테이지 비례)의 마법 피해를 입힙니다. (재사용 대기시간 1초)",
-    "formula": "예상발동횟수×스테이지비례평균피해추정값×0.95",
+    "formula": "예상발동횟수×스테이지비례평균피해미확인×미확인",
     "meta_tier": "A",
     "methods": [
      "stat",
@@ -7217,7 +7160,7 @@
     },
     "delay_turns": null,
     "effect_ko": "전장의 챔피언들이 1단계 더 높은 무작위 챔피언으로 영구히 바뀝니다. (최대 5단계) 자석 제거기 2개를 획득하고 무료 새로고침을 3회 얻습니다.",
-    "formula": "전장챔피언단계상승추정값+자석제거기2개가치+새로고침3회가치",
+    "formula": "전장챔피언단계상승미확인+자석제거기2개가치+새로고침3회가치",
     "meta_tier": "B",
     "methods": [
      "bench_transform",
@@ -7233,15 +7176,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "아이템 없는 챔피언 배치 가능성 높음, 인원수에 비례",
-     "probability": 0.85,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "no_item"
      ]
     },
     "delay_turns": null,
     "effect_ko": "아이템이 없는 챔피언이 방어력과 마법 저항력을 30 얻습니다.",
-    "formula": "무아이템챔피언수×(방어력30+마법저항력30)스탯가치×0.85",
+    "formula": "무아이템챔피언수×(방어력30+마법저항력30)스탯가치×미확인",
     "meta_tier": "B",
     "methods": [
      "stat"
@@ -7283,7 +7226,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 완성 아이템 1개를 획득합니다.",
-    "formula": "무작위완성아이템평균가치추정값",
+    "formula": "무작위완성아이템평균가치미확인",
     "meta_tier": "A",
     "methods": [
      "completed_item"
@@ -7327,7 +7270,7 @@
     },
     "delay_turns": null,
     "effect_ko": "다음 증강이 한 등급 높아집니다.",
-    "formula": "다음증강한등급상승가치차추정값",
+    "formula": "다음증강한등급상승가치차미확인",
     "meta_tier": "B",
     "methods": [
      "augment_tier_change"
@@ -7348,7 +7291,7 @@
     },
     "delay_turns": null,
     "effect_ko": "공동 선택 라운드에서 언제나 자유롭게 움직일 수 있습니다. 5골드를 획득합니다.",
-    "formula": "5골드+공동선택자유이동추정값",
+    "formula": "5골드+공동선택자유이동미확인",
     "meta_tier": "B",
     "methods": [
      "gold",
@@ -7370,7 +7313,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 골드 증강을 얻고 5골드를 잃습니다.",
-    "formula": "무작위골드증강평균가치추정값-5골드",
+    "formula": "무작위골드증강평균가치미확인-5골드",
     "meta_tier": "B",
     "methods": [
      "gold",
@@ -7393,7 +7336,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 골드 증강을 얻고 8골드를 잃습니다.",
-    "formula": "무작위골드증강평균가치추정값-8골드",
+    "formula": "무작위골드증강평균가치미확인-8골드",
     "meta_tier": "C",
     "methods": [
      "gold",
@@ -7416,7 +7359,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 골드 증강을 얻고 14골드를 잃습니다.",
-    "formula": "무작위골드증강평균가치추정값-14골드",
+    "formula": "무작위골드증강평균가치미확인-14골드",
     "meta_tier": "C",
     "methods": [
      "gold",
@@ -7431,15 +7374,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "인접 배치 가능, 인접 쌍 수에 비례",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "positioning"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전투 시작: 아군이 다른 인접한 아군에게 방어력 및 마법 저항력을 7 부여합니다. 이 효과는 중첩됩니다.",
-    "formula": "인접쌍수×(방어력7+마법저항력7)스탯가치×0.9",
+    "formula": "인접쌍수×(방어력7+마법저항력7)스탯가치×미확인",
     "meta_tier": "B",
     "methods": [
      "stat"
@@ -7460,7 +7403,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 실버 증강 1개를 얻고 2골드를 획득합니다.",
-    "formula": "무작위실버증강평균가치추정값+2골드",
+    "formula": "무작위실버증강평균가치미확인+2골드",
     "meta_tier": "A",
     "methods": [
      "gold",
@@ -7482,7 +7425,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 실버 증강 1개를 얻고 4골드를 획득합니다.",
-    "formula": "무작위실버증강평균가치추정값+4골드",
+    "formula": "무작위실버증강평균가치미확인+4골드",
     "meta_tier": "A",
     "methods": [
      "gold",
@@ -7504,7 +7447,7 @@
     },
     "delay_turns": null,
     "effect_ko": "무작위 실버 증강 1개를 얻고 7골드를 획득합니다.",
-    "formula": "무작위실버증강평균가치추정값+7골드",
+    "formula": "무작위실버증강평균가치미확인+7골드",
     "meta_tier": "A",
     "methods": [
      "gold",
@@ -7518,15 +7461,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "후방 1열 배치 가능, 인원수에 비례",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "positioning"
      ]
     },
     "delay_turns": null,
     "effect_ko": "후방 가로 1열에서 전투를 시작한 아군이 전투 시작 시 체력이 80%로 조정되지만 피해 증폭을 16% 얻습니다.",
-    "formula": "후방1열아군수×(피해증폭16%스탯가치-체력20%손실가치)×0.9",
+    "formula": "후방1열아군수×(피해증폭16%스탯가치-체력20%손실가치)×미확인",
     "meta_tier": "B",
     "methods": [
      "stat"
@@ -7539,15 +7482,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(3성 변환)의 충족 확률 추정: 다음 1단계 챔피언 구매 거의 확실",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "purchase"
      ]
     },
     "delay_turns": null,
     "effect_ko": "다음에 구매하는 1단계 챔피언이 3성으로 변합니다. 5골드를 획득합니다.",
-    "formula": "1단계3성화가치추정값+5골드, 조건부는 원래가치×0.95",
+    "formula": "1단계3성화가치미확인+5골드, 조건부는 원래가치×미확인",
     "meta_tier": "B",
     "methods": [
      "champion",
@@ -7570,7 +7513,7 @@
     },
     "delay_turns": null,
     "effect_ko": "릴리아를 획득합니다. 가장 강한 아군 릴리아가 주문력 전사로 변하고 전장을 가로지르며 시간에 따라 중첩되는 마법 피해를 입힙니다.",
-    "formula": "릴리아가치+영웅변환추정값",
+    "formula": "릴리아가치+영웅변환미확인",
     "meta_tier": "B",
     "methods": [
      "champion",
@@ -7584,15 +7527,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "후반 스테이지까지 생존·도달 확률 추정, 단계별 보상에 적용",
-     "probability": 0.85,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "스테이지당 두 번 무작위 챔피언 1명을 획득합니다. 스테이지마다 무작위 챔피언의 단계가 증가합니다. 이 효과는 5단계 챔피언 1명을 획득한 후 종료됩니다.",
-    "formula": "스테이지별챔피언가치합(스테이지당2회, 단계 증가)×0.85",
+    "formula": "스테이지별챔피언가치합(스테이지당2회, 단계 증가)×미확인",
     "meta_tier": "A",
     "methods": [
      "champion"
@@ -7605,15 +7548,15 @@
    {
     "calculable": "unquantified",
     "conditional": {
-     "basis": "치트 코드 순서 수행 완료 확률 추정(보상 내용 미명시)",
-     "probability": 0.6,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "quest_complete"
      ]
     },
     "delay_turns": null,
     "effect_ko": "즉시 및 각 스테이지 시작 시 새로운 치트 코드를 얻습니다. 정확히 동일한 순서로 행동을 처음 수행하면 보상을 획득합니다.",
-    "formula": "치트코드보상가치×0.6×예상스테이지수(보상 미명시로 수치화 불가)",
+    "formula": "치트코드보상가치×미확인×예상스테이지수(보상 미명시로 수치화 불가)",
     "meta_tier": "A",
     "methods": [
      "quest",
@@ -7627,15 +7570,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(동전 앞면 1골드)의 충족 확률: 동전 앞면 50%, 주사위 부분은 무조건",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
     },
     "delay_turns": null,
     "effect_ko": "주사위와 동전에 행운이 깃듭니다. 주사위를 굴려 나온 숫자만큼 골드를 획득합니다. 이후 동전을 던져 앞면이 나오면 1골드를 획득합니다.",
-    "formula": "주사위기대값추정+1골드×0.5",
+    "formula": "주사위기대값미확인+1골드×미확인",
     "meta_tier": "B",
     "methods": [
      "gold"
@@ -7656,7 +7599,7 @@
     },
     "delay_turns": null,
     "effect_ko": "도적의 장갑 1개를 획득합니다.",
-    "formula": "도적의장갑가치추정값",
+    "formula": "도적의장갑가치미확인",
     "meta_tier": "B",
     "methods": [
      "completed_item"
@@ -7691,15 +7634,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분(처치 시 재사용)의 충족 확률 추정: 엘리스 처치 발생 가능성",
-     "probability": 0.8,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "kill"
      ]
     },
     "delay_turns": null,
     "effect_ko": "엘리스를 획득합니다. 가장 강한 아군 엘리스가 주문력 암살자로 변하며 적 처치 시 체력이 낮은 적에게 다시 사용하는 깨물기 스킬을 얻습니다.",
-    "formula": "엘리스가치+영웅변환추정값+처치재사용추정값×0.8",
+    "formula": "엘리스가치+영웅변환미확인+처치재사용미확인×미확인",
     "meta_tier": "C",
     "methods": [
      "champion",
@@ -7735,8 +7678,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "효과에 명시된 45%",
-     "probability": 0.45,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "death",
       "no_item",
@@ -7745,7 +7688,7 @@
     },
     "delay_turns": null,
     "effect_ko": "아이템을 장착하지 않은 챔피언이 사망하면 45% 확률로 1골드를 떨어뜨립니다.",
-    "formula": "아이템 없는 아군 사망 수×0.45×1골드",
+    "formula": "아이템 없는 아군 사망 수×미확인×1골드",
     "meta_tier": "B",
     "methods": [
      "gold"
@@ -7779,15 +7722,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 퀘스트 완료 확률 추정, 33골드 가치 희생 필요",
-     "probability": 0.6,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "quest_complete"
      ]
     },
     "delay_turns": null,
     "effect_ko": "라운드가 시작될 때마다 대기석 가장 오른쪽에 있는 챔피언을 잃습니다. 이 방식으로 33골드 가치에 해당하는 챔피언을 잃으면 강력한 보상을 획득합니다. 즉시 3단계 챔피언 1명을 획득합니다.",
-    "formula": "3단계 챔피언 가치+(강력한 보상 기대값-잃은 챔피언 33골드)×0.6",
+    "formula": "3단계 챔피언 가치+(강력한 보상 기대값-잃은 챔피언 33골드)×미확인",
     "meta_tier": "B",
     "methods": [
      "champion",
@@ -7802,8 +7745,8 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "전방 2열에 적이 있을 확률 추정",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "positioning",
       "combat_time"
@@ -7811,7 +7754,7 @@
     },
     "delay_turns": null,
     "effect_ko": "전방 가로 2열에 있는 적의 방어력 및 마법 저항력이 2초마다 3 감소합니다.",
-    "formula": "방어력·마법 저항력 감소 누적량×전투 시간 기준값×0.95",
+    "formula": "방어력·마법 저항력 감소 누적량×전투 시간 기준값×미확인",
     "meta_tier": "C",
     "methods": [
      "stat"
@@ -7824,15 +7767,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 이후 레벨업 발생 확률 추정",
-     "probability": 0.85,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "level_reach"
      ]
     },
     "delay_turns": null,
     "effect_ko": "즉시 무작위 2단계 챔피언 1명을 획득합니다. 레벨 업할 때마다 동일한 챔피언을 1명 획득합니다.",
-    "formula": "2단계 챔피언 가치+예상 레벨업 횟수×같은 챔피언 가치×0.85",
+    "formula": "2단계 챔피언 가치+예상 레벨업 횟수×같은 챔피언 가치×미확인",
     "meta_tier": "B",
     "methods": [
      "champion"
@@ -7845,8 +7788,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 전투 승리 확률 약 50% 추정, 상대 체력이 높으면 보상 증가",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "win",
       "threshold"
@@ -7854,7 +7797,7 @@
     },
     "delay_turns": null,
     "effect_ko": "플레이어 대상 전투 승리 후 1골드를 획득합니다. 상대 플레이어의 체력이 더 높았다면, 대신 6골드를 획득합니다. 1골드를 획득합니다.",
-    "formula": "즉시 1골드+남은 전투 수×0.5×승리 보상 기대값(1~6골드)",
+    "formula": "즉시 1골드+남은 전투 수×미확인×승리 보상 기대값(1~6골드)",
     "meta_tier": "A",
     "methods": [
      "gold"
@@ -7912,15 +7855,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "전투 중 4초 주기 발동 확률 추정",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "combat_time"
      ]
     },
     "delay_turns": null,
     "effect_ko": "거대 훈련 봇을 획득합니다. 훈련 봇은 4초마다 가장 가까운 적 3명에게 전기 충격을 가해 최대 체력의 5%에 해당하는 고정 피해를 입힙니다.",
-    "formula": "거대 훈련 봇 가치+4초마다 적 3명 최대 체력 5% 고정 피해 기대값×0.95",
+    "formula": "거대 훈련 봇 가치+4초마다 적 3명 최대 체력 5% 고정 피해 기대값×미확인",
     "meta_tier": "A",
     "methods": [
      "champion",
@@ -7955,8 +7898,8 @@
    {
     "calculable": "unquantified",
     "conditional": {
-     "basis": "보상은 항상 획득하고 결과만 무작위",
-     "probability": 1.0,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
@@ -7976,8 +7919,8 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "전투가 12초 이상 지속될 확률 추정",
-     "probability": 0.8,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "combat_time",
       "survive"
@@ -7985,7 +7928,7 @@
     },
     "delay_turns": null,
     "effect_ko": "전투 시작 12초 후 아군 유닛이 피해 증폭을 20% 얻습니다.",
-    "formula": "피해 증폭 20%×12초 이후 생존 아군 가치×0.8",
+    "formula": "피해 증폭 20%×12초 이후 생존 아군 가치×미확인",
     "meta_tier": "B",
     "methods": [
      "stat"
@@ -8020,8 +7963,8 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 거대화의 낮은 확률을 10%로 추정",
-     "probability": 0.1,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
@@ -8044,8 +7987,8 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "배치로 항상 충족 가능",
-     "probability": 1.0,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "positioning"
      ]
@@ -8129,15 +8072,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "조건 부분인 5초 주기 추가 증가의 전투 지속 확률 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "combat_time"
      ]
     },
     "delay_turns": null,
     "effect_ko": "아군이 공격력을 10% 얻습니다. 5초마다 4% 더 얻습니다.",
-    "formula": "(공격력 10%+5초마다 4% 누적 평균)×아군 가치×0.9",
+    "formula": "(공격력 10%+5초마다 4% 누적 평균)×아군 가치×미확인",
     "meta_tier": "B",
     "methods": [
      "stat"
@@ -8195,15 +8138,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "상대가 피라미드 사기 상태가 아닐 확률 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "opponent_not_pyramid"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전투 시작: 상대가 피라미드 사기 상태가 아닐 경우, 2골드를 훔치고 이 증강의 약화된 버전을 부여합니다.",
-    "formula": "전투당 2골드×0.9×남은 전투 수",
+    "formula": "전투당 2골드×미확인×남은 전투 수",
     "meta_tier": null,
     "methods": [
      "gold",
@@ -8217,15 +8160,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "레벨이 오를수록 상대도 사기 상태일 가능성이 커진다고 추정",
-     "probability": 0.8,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "opponent_not_pyramid"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전투 시작: 상대가 피라미드 사기 상태가 아닐 경우, 1골드를 훔치고 이 증강의 약화된 버전을 부여합니다.",
-    "formula": "전투당 1골드×0.8×남은 전투 수",
+    "formula": "전투당 1골드×미확인×남은 전투 수",
     "meta_tier": null,
     "methods": [
      "gold",
@@ -8239,15 +8182,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "레벨이 오를수록 상대도 사기 상태일 가능성이 커진다고 추정",
-     "probability": 0.7,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "opponent_not_pyramid"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전투 시작: 상대가 피라미드 사기 상태가 아닐 경우, 1골드를 훔치고 이 증강의 약화된 버전을 부여합니다.",
-    "formula": "전투당 1골드×0.7×남은 전투 수",
+    "formula": "전투당 1골드×미확인×남은 전투 수",
     "meta_tier": null,
     "methods": [
      "gold",
@@ -8261,15 +8204,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "레벨이 오를수록 상대도 사기 상태일 가능성이 커진다고 추정",
-     "probability": 0.6,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "opponent_not_pyramid"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전투 시작: 상대가 피라미드 사기 상태가 아닐 경우, 1골드를 훔치고 이 증강의 약화된 버전을 부여합니다.",
-    "formula": "전투당 1골드×0.6×남은 전투 수",
+    "formula": "전투당 1골드×미확인×남은 전투 수",
     "meta_tier": null,
     "methods": [
      "gold",
@@ -8283,15 +8226,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "레벨이 오를수록 상대도 사기 상태일 가능성이 커진다고 추정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "opponent_not_pyramid"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전투 시작: 상대가 피라미드 사기 상태가 아닐 경우, 1골드를 훔치고 이 증강의 약화된 버전을 부여합니다.",
-    "formula": "전투당 1골드×0.5×남은 전투 수",
+    "formula": "전투당 1골드×미확인×남은 전투 수",
     "meta_tier": null,
     "methods": [
      "gold",
@@ -8305,15 +8248,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "레벨이 오를수록 상대도 사기 상태일 가능성이 커진다고 추정",
-     "probability": 0.4,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "opponent_not_pyramid"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전투 시작: 상대가 피라미드 사기 상태가 아닐 경우, 골드를 훔치고 이 증강의 약화된 버전을 부여합니다.",
-    "formula": "전투당 훔치는 골드(본문에 액수 미명시)×0.4×남은 전투 수",
+    "formula": "전투당 훔치는 골드(본문에 액수 미명시)×미확인×남은 전투 수",
     "meta_tier": null,
     "methods": [
      "gold",
@@ -8327,15 +8270,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "레벨이 오를수록 상대도 사기 상태일 가능성이 커진다고 추정",
-     "probability": 0.3,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "opponent_not_pyramid"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전투 시작: 상대가 피라미드 사기 상태가 아닐 경우, 1골드를 훔치고 이 증강의 약화된 버전을 부여합니다.",
-    "formula": "전투당 1골드×0.3×남은 전투 수",
+    "formula": "전투당 1골드×미확인×남은 전투 수",
     "meta_tier": null,
     "methods": [
      "gold",
@@ -8349,15 +8292,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 지난 라운드 미구매 라운드 비율 추정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "purchase"
      ]
     },
     "delay_turns": null,
     "effect_ko": "즉시 새로고침을 5회 얻습니다. 라운드마다, 지난 라운드에서 챔피언을 구매하지 않았다면 무료 새로고침을 1회 얻습니다.",
-    "formula": "즉시 새로고침 5회+남은 라운드×새로고침 1회×0.5",
+    "formula": "즉시 새로고침 5회+남은 라운드×새로고침 1회×미확인",
     "meta_tier": "S",
     "methods": [
      "reroll"
@@ -8412,15 +8355,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 연승·연패 골드 수령 확률 추정",
-     "probability": 0.7,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "streak"
      ]
     },
     "delay_turns": null,
     "effect_ko": "연승 및 연패 진행도를 두 배로 얻습니다. 2골드를 획득합니다.",
-    "formula": "즉시 2골드+연승·연패 추가 골드 기대값×0.7",
+    "formula": "즉시 2골드+연승·연패 추가 골드 기대값×미확인",
     "meta_tier": "B",
     "methods": [
      "gold",
@@ -8434,15 +8377,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 3-3라운드 도달 확률 추정",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "획득하는 이자만큼 골드를 저장합니다. 3-3라운드에 저장된 골드의 100%를 획득합니다. 즉시 1골드를 획득합니다.",
-    "formula": "즉시 1골드+3-3라운드까지 누적 이자×100%×0.95",
+    "formula": "즉시 1골드+3-3라운드까지 누적 이자×100%×미확인",
     "meta_tier": "B",
     "methods": [
      "gold",
@@ -8519,15 +8462,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "전투 승리 확률 약 50% 추정",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "win"
      ]
     },
     "delay_turns": null,
     "effect_ko": "플레이어 대상 전투 승리 후 무료 상점 새로고침을 얻습니다.",
-    "formula": "남은 전투 수×0.5×새로고침 1회 가치",
+    "formula": "남은 전투 수×미확인×새로고침 1회 가치",
     "meta_tier": "B",
     "methods": [
      "reroll"
@@ -8540,15 +8483,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "짝지어 고립 배치 충족 비율 추정",
-     "probability": 0.8,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "positioning"
      ]
     },
     "delay_turns": null,
     "effect_ko": "짝지어 고립된 상태로 전투를 시작하는 아군이 내구력을 0.97, 피해 증폭을 5% 얻습니다.",
-    "formula": "(내구력 0.97+피해 증폭 5%)×해당 아군 수 기준값×0.8",
+    "formula": "(내구력 0.97+피해 증폭 5%)×해당 아군 수 기준값×미확인",
     "meta_tier": "B",
     "methods": [
      "stat"
@@ -8582,8 +8525,8 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "전투가 12초 이상 지속될 확률 추정",
-     "probability": 0.8,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "combat_time",
       "survive"
@@ -8591,7 +8534,7 @@
     },
     "delay_turns": null,
     "effect_ko": "전투 시작 12초 후, 아군이 최대 체력의 12%를 회복하고 적은 최대 체력의 8%만큼 고정 피해를 입습니다.",
-    "formula": "(아군 최대 체력 12% 회복+적 최대 체력 8% 고정 피해) 기대값×0.8",
+    "formula": "(아군 최대 체력 12% 회복+적 최대 체력 8% 고정 피해) 기대값×미확인",
     "meta_tier": "S",
     "methods": [
      "stat"
@@ -8604,15 +8547,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 누적 기본 공격 1000회 도달 확률 추정",
-     "probability": 0.85,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "곡궁 1개를 획득합니다. 아군 챔피언이 1000회 기본 공격한 후 2개 더 획득합니다.",
-    "formula": "곡궁 1개 기준값+곡궁 2개 기준값×0.85(지연 할인)",
+    "formula": "곡궁 1개 기준값+곡궁 2개 기준값×미확인(지연 할인)",
     "meta_tier": "A",
     "methods": [
      "component_item"
@@ -8647,15 +8590,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 +4연승 설정 후 연승 골드 수령 확률 추정",
-     "probability": 0.6,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "streak"
      ]
     },
     "delay_turns": null,
     "effect_ko": "연승을 +4연승으로 설정합니다. 4골드를 획득합니다.",
-    "formula": "즉시 4골드+연승 추가 골드 기대값×0.6",
+    "formula": "즉시 4골드+연승 추가 골드 기대값×미확인",
     "meta_tier": "B",
     "methods": [
      "gold",
@@ -8669,15 +8612,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "전방 정확히 2명 배치 충족 비율 추정",
-     "probability": 0.9,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "positioning"
      ]
     },
     "delay_turns": null,
     "effect_ko": "전방에 아군이 정확히 2명 있다면 해당 아군이 체력을 100, 방어력을 35, 마법 저항력을 35 얻습니다.",
-    "formula": "해당 아군 2명×(체력 100+방어력 35+마법 저항력 35) 기준값×0.9",
+    "formula": "해당 아군 2명×(체력 100+방어력 35+마법 저항력 35) 기준값×미확인",
     "meta_tier": "S",
     "methods": [
      "stat"
@@ -8690,15 +8633,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "조건 부분인 아군 누적 피해 75000 도달 확률 추정",
-     "probability": 0.7,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "threshold"
      ]
     },
     "delay_turns": null,
     "effect_ko": "거인의 허리띠 1개를 획득합니다. 아군 챔피언이 75000의 피해를 입으면 2개 더 획득합니다.",
-    "formula": "거인의 허리띠 1개 기준값+거인의 허리띠 2개 기준값×0.7(지연 할인)",
+    "formula": "거인의 허리띠 1개 기준값+거인의 허리띠 2개 기준값×미확인(지연 할인)",
     "meta_tier": "B",
     "methods": [
      "component_item"
@@ -8711,15 +8654,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "9레벨 도달 확률 추정",
-     "probability": 0.4,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "level_reach"
      ]
     },
     "delay_turns": null,
     "effect_ko": "9레벨에 도달하면 27골드를 획득합니다.",
-    "formula": "27골드×0.4(지연 할인)",
+    "formula": "27골드×미확인(지연 할인)",
     "meta_tier": "B",
     "methods": [
      "gold"
@@ -8795,15 +8738,15 @@
    {
     "calculable": "full",
     "conditional": {
-     "basis": "조건 부분인 동전 앞면 확률 50%",
-     "probability": 0.5,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "chance_roll"
      ]
     },
     "delay_turns": null,
     "effect_ko": "18골드를 획득하고 동전을 던집니다. 앞면이 나오면 6골드를 추가로 획득합니다.",
-    "formula": "18골드+6골드×0.5",
+    "formula": "18골드+6골드×미확인",
     "meta_tier": "A",
     "methods": [
      "gold"
@@ -8816,15 +8759,15 @@
    {
     "calculable": "partial",
     "conditional": {
-     "basis": "전투당 적 사망 발생 확률 추정",
-     "probability": 0.95,
+     "basis": "조건 충족 확률 근거 없음·미확인",
+     "probability": null,
      "types": [
       "death"
      ]
     },
     "delay_turns": null,
     "effect_ko": "적이 사망하면 주변 아군 1명이 체력을 250 회복합니다.",
-    "formula": "적 사망 수×아군 1명 체력 250 회복 기대값×0.95",
+    "formula": "적 사망 수×아군 1명 체력 250 회복 기대값×미확인",
     "meta_tier": "B",
     "methods": [
      "stat"
@@ -8835,5 +8778,77 @@
     "repeat": "per_trigger"
    }
   ]
+ },
+ "coefficient_basis": {
+  "tier_value_stage_base_combat_avg_item_points_stat_points": {
+   "status": "확인",
+   "basis": "영상 공식",
+   "source": "https://youtu.be/QZbFXcQ-Wp8"
+  },
+  "reroll_gold_each": {
+   "status": "확인",
+   "basis": "새로고침 1회 2골드",
+   "source": "https://noxutft.com/ko/tft-shop-odds"
+  },
+  "xp_gold_each": {
+   "status": "확인",
+   "basis": "경험치 4에 4골드라 1당 1골드",
+   "source": "https://noxutft.com/ko/tft-shop-odds"
+  },
+  "champion_gold_per_cost": {
+   "status": "확인",
+   "basis": "챔피언 가격은 단계와 같은 골드",
+   "source": "https://noxutft.com/ko/how-to-play-tft"
+  },
+  "item_transform_pool_types": {
+   "status": "확인",
+   "basis": "일반 조합 8종, 뒤집개/프라이팬 2종, 일반 완성 8x9/2=36종, 뒤집개/프라이팬 상징 각 8종",
+   "source": "https://tftanalytics.com/ko/tools/items"
+  },
+  "explicit_probability_and_coin": {
+   "status": "확인",
+   "basis": "문구 명시 확률, 동전 던지기는 2가지 중 1가지라 50%"
+  },
+  "emblem_value_deck_fit": {
+   "status": "미확인",
+   "basis": "상징 가치와 덱 적합 확률 근거 없음"
+  },
+  "spatula_desired_emblem_crown": {
+   "status": "미확인",
+   "basis": "원하는 상징·왕관 인원+1 추가 가치와 확률 근거 없음. 왕관 조합과 인원+1 자체는 확인",
+   "source": "https://tftanalytics.com/ko/tools/items"
+  },
+  "single_holder_scope": {
+   "status": "미확인",
+   "basis": "한 명/보유자 적용 범위 계수 근거 없음. 이 몸 등장과 U.R.F를 같은 기준으로 미확인 처리"
+  },
+  "movement_restriction": {
+   "status": "미확인",
+   "basis": "챔피언십 칸 이동 제약이 손해가 될 확률과 점수 환산 근거 없음"
+  },
+  "conditional_probability": {
+   "status": "미확인",
+   "basis": "명시 확률·동전 던지기 외 조건 충족 확률 근거 없음"
+  },
+  "delay_discount": {
+   "status": "미확인",
+   "basis": "늦게 받는 가치 할인율 근거 없음"
+  },
+  "bench_transform_value": {
+   "status": "미확인",
+   "basis": "변환 가치·원하는 종류 수·남은 라운드 근거 없음"
+  },
+  "takedown_repeat": {
+   "status": "미확인",
+   "basis": "남은 전투 수·판당 처치 관여 횟수 근거 없음"
+  },
+  "value_tier_thresholds": {
+   "status": "미확인",
+   "basis": "가치 티어 구간 근거 없음"
+  },
+  "spatula_item_slot_cost": {
+   "status": "미확인",
+   "basis": "상징/왕관 아이템이 아이템 칸 하나를 소모하는 불이익의 점수 환산 근거 없음"
+  }
  }
 }
