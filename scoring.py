@@ -97,6 +97,10 @@ DEFAULT_CONFIG = {
                         "unfit_residual": 0.2},
     # 처치 관여: 라운드당 5~6회(사용자 실측 범위)의 중간값 5.5회.
     "takedowns_per_round": 5.5,
+    "situational_value": {"single_holder_stat_conversion": 0.4,
+                          "holder_takedown_share": 0.55},
+    "badge_top_y": 0.832,
+    "badge_center_xs": [0.275, 0.5, 0.725],
     # 이름으로 지급되는 챔피언의 단계(상점가). 이거나 들어봐의
     # 루시안 2단계·갈리오 3단계만 등록한다.
     "champion_costs": {"루시안": 2, "갈리오": 3},
@@ -2882,7 +2886,81 @@ def _apply_partial_estimate(r, calc):
     return out
 
 
-def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samples=None):
+def _name_at_token_start(line, name):
+    """이름이 단어 경계에서 시작하는지 본다.
+
+    OCR 글자를 공백 없이 붙이면 '마법사 신속타격대'에서 '사신'처럼
+    단어 경계를 넘는 이름이 생겨 상점 화면이 증강 후보로 오탐된다.
+    이름은 줄 맨 앞이나 공백 뒤에서 시작해야 한다.
+    """
+    if not line or not name:
+        return False
+    pattern = r"(?:^|\s)" + r"\s*".join(re.escape(ch) for ch in _norm(name))
+    return re.search(pattern, line, re.IGNORECASE) is not None
+
+
+def standalone_augment_names(lines, known):
+    """한 줄에 이름만 있는 증강 이름 목록(카드 제목 줄)."""
+    found = []
+    for line in lines or []:
+        best = None
+        for n in known:
+            if _norm(n) and len(_norm(line)) <= len(_norm(n)) + 2 \
+                    and _name_at_token_start(line, n):
+                if best is None or len(n) > len(best):
+                    best = n
+        if best and best not in found:
+            found.append(best)
+    return found
+
+
+def is_augment_choice_screen(text, lines, known, round_num=None):
+    """증강 선택 화면인지 판정한다.
+
+    상점·전투 화면의 특성 이름·챔피언 이름이 후보로 오탐돼
+    엉뚱한 배지가 뜨는 것을 막는다. 카드 제목 줄이 3개 보이거나,
+    2개 이상 보이면서 선택 라운드(2-1·3-2·4-2) 표기가 있어야 한다.
+    """
+    names = standalone_augment_names(lines, known)
+    if len(names) >= 3:
+        return True
+    if len(names) >= 2 and round_num in (1, 2):
+        # 라운드 번호만으로는 스테이지를 모르므로 호출부에서
+        # 선택 라운드 여부를 함께 본다.
+        return True
+    return False
+
+
+def permanent_growth_value(cfg, stage, per_takedown_pct=1.0,
+                           holder_share=0.55, round_num=None):
+    """영구 누적 스탯의 성장 가치(추정).
+
+    최종 중첩이 아니라 게임 평균 중첩(절반)으로 센다. 관여 횟수는
+    팀 전체 기준이라 착용자 관여 비율을 곱하고, 팀 전체 전투
+    점수 단위(스탯 1%=1점)를 골드 환산 단위로 바꾸는 단일 기물
+    유효 환산 계수를 곱한다. 계수는 config situational_value에 있다.
+    """
+    sit = (cfg or {}).get("situational_value", {})
+    combats = remaining_player_combats(cfg, stage, round_num)
+    team_takedowns = combats * cfg.get("takedowns_per_round", 5.5)
+    avg_stacks = team_takedowns * holder_share * 0.5
+    conversion = sit.get("single_holder_stat_conversion", 0.4)
+    return _round1(avg_stacks * per_takedown_pct * conversion)
+
+
+def carousel_priority_value(cfg, carousels=3, prob_gain=0.25,
+                            value_gap=2.0, reach_prob=0.9):
+    """공동 선택 우선권 가치(추정).
+
+    순서는 연패 횟수가 아니라 현재 체력 순위로 정해진다. 먼저
+    고르면 원하는 부품을 얻을 확률이 오르는 만큼만 센다.
+    """
+    return _round1(carousels * reach_prob * prob_gain * value_gap)
+
+
+
+def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samples=None,
+                        require_choice_screen=False):
     """OCR 전체 글자를 후보 3개 + 아이템 목록으로 분석한다.
 
     반환 dict:
@@ -2914,11 +2992,23 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
         + score_names + list(aliases)))
     aug_names = find_named(text, {"augments": {n: None for n in known}},
                            "augments")
+    # 자동 인식에서는 증강 선택 화면일 때만 후보를 만든다.
+    # 상점·전투 화면의 특성·챔피언 이름 오탐으로 배지가 뜨지 않게 한다.
+    _offer_round = (stage, round_num) in ((2, 1), (3, 2), (4, 2))
+    _standalone = standalone_augment_names(lines, known)
+    choice_screen = (len(_standalone) >= 3
+                     or (len(_standalone) >= 2 and _offer_round))
+    if require_choice_screen and not choice_screen:
+        return {"stage": stage, "round": round_num, "tier": tier,
+                "candidates": [], "items": [],
+                "choice_screen": False}
 
     def name_of(line):
         best = None
         for n in known:
-            if _norm(n) and _norm(n) in _norm(line):
+            # 단어 경계를 넘는 부분 문자열은 이름으로 보지 않는다.
+            # 예: '마법사 신속타격대' 속 '사신' 오탐 방지.
+            if _norm(n) and _name_at_token_start(line, n):
                 if best is None or len(n) > len(best):
                     best = n
         return best
@@ -3070,6 +3160,10 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             if len(candidates) >= 3:
                 break
 
+    # 후보 순서를 카드 제목 줄이 읽힌 순서로 맞춘다. OCR 블록
+    # 순서가 흔들려 배지 위치가 서로 바뀌는 것을 막는다.
+    _order = {n: i for i, n in enumerate(_standalone)}
+    candidates.sort(key=lambda c: _order.get(c.get("name"), 99))
     scored = [c for c in candidates if c["ratio"] is not None]
     if scored:
         top = max(scored, key=lambda c: c["ratio"])
@@ -3103,4 +3197,5 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
     if cand_tiers:
         tier = max(set(cand_tiers), key=cand_tiers.count)
     return {"stage": stage, "round": round_num, "tier": tier,
-            "candidates": candidates, "items": items}
+            "candidates": candidates, "items": items,
+            "choice_screen": choice_screen}
