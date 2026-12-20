@@ -68,6 +68,26 @@ DEFAULT_CONFIG = {
         "level": 0.8, "purchase": 0.7, "quest": 0.6, "threshold": 0.6,
         "positioning": 0.6, "timing": 1.0, "other": 0.7,
     },
+    # 선택 프리미엄 확률식 설정(추정). 고정 배수가 아니라 원하는
+    # 종류 수·선택지 수·잔존가치로 choice_premium()이 계산한다.
+    # 조합 모루(8종 중 원하는 3종, 4개 선택, 잔존가치 0.65)는
+    # 약 1.248배로 점수표 x1.25에 맞춘 값이다. 완성 모루·행운 상자
+    # 선택지 수와 유물·찬란 풀 종류 수는 미확인이라 표 계수에 가깝게
+    # 잡은 추정값이며, patch_data config에서 조정할 수 있다.
+    "choice_premium": {
+        "component": {"pool_types": 8, "desired_types": 3, "options": 4,
+                      "residual_value": 0.65},
+        "completed": {"pool_types": 36, "desired_types": 12,
+                      "options": 4, "residual_value": 0.68},
+        "artifact": {"pool_types": 20, "desired_types": 5, "options": 4,
+                     "residual_value": 0.62},
+        "radiant": {"pool_types": 20, "desired_types": 8, "options": 5,
+                    "residual_value": 0.84},
+        "lucky_chest": {"pool_types": 36, "desired_types": 18,
+                        "options": 4, "residual_value": 0.56},
+        "radiant_lucky_chest": {"pool_types": 20, "desired_types": 10,
+                                "options": 5, "residual_value": 0.72},
+    },
     # 상징 덱 적합 확률·안 맞는 상징 잔존 가치·선택 상징 적합도는 (추정).
     "emblem_fit_probability": {"2": 0.6, "3": 0.5, "4": 0.4},
     "emblem_unfit_residual": 0.2,
@@ -302,6 +322,47 @@ def value_tier(cfg, ratio):
             return tier
     return "D"
 
+def choice_premium(cfg, kind, options=None):
+    """무작위 지급 대비 선택권 프리미엄 배수를 확률식으로 구한다(추정).
+
+    전체 pool_types종 중 원하는 종류가 desired_types종이라 원하는
+    종류 비율 p = desired/pool이다. 원하는 아이템 가치를 1, 원하지
+    않는 아이템의 잔존가치를 r(residual_value, 설정값)이라 두면
+
+    - 무작위 1개 기대값: p + (1-p) x r
+    - 선택지 n개 중 원하는 종류가 하나라도 있을 확률(중복 없는
+      선택지 기준 초기하분포): P = 1 - C(pool-desired, n)/C(pool, n)
+    - 선택 기대값: P + (1-P) x r
+    - 프리미엄 = 선택 기대값 / 무작위 기대값
+
+    예: 조합 모루(pool 8, desired 3, n 4, r 0.65)는 P=92.9%,
+    프리미엄 약 1.248배로 점수표의 x1.25와 맞는다(추정). 설정이
+    없거나 값이 이상하면 1.0(프리미엄 없음)을 준다.
+    """
+    settings = ((cfg or {}).get("choice_premium")
+                or DEFAULT_CONFIG["choice_premium"])
+    spec = settings.get(kind) if isinstance(settings, dict) else None
+    if not isinstance(spec, dict):
+        return 1.0
+    try:
+        pool = int(spec["pool_types"])
+        desired = int(spec["desired_types"])
+        n = int(options) if options else int(spec["options"])
+        r = float(spec["residual_value"])
+    except (KeyError, TypeError, ValueError):
+        return 1.0
+    if pool <= 0 or not 0 < desired < pool or n <= 1 or not 0 <= r <= 1:
+        return 1.0
+    n = min(n, pool)
+    p = desired / pool
+    miss = (math.comb(pool - desired, n) / math.comb(pool, n)
+            if pool - desired >= n else 0.0)
+    hit = 1.0 - miss
+    random_value = p + (1 - p) * r
+    choice_value = hit + (1 - hit) * r
+    return choice_value / random_value if random_value else 1.0
+
+
 def score_money(cfg, stage, tier, gold=0, xp=0, rerolls=0):
     value = gold + xp * cfg["xp_gold_each"] + rerolls * cfg["reroll_gold_each"]
     avg = averages(cfg, stage, tier)["money_gold"]
@@ -468,9 +529,58 @@ def _apply_stage_score_override(cfg, stage, tier, name, round_num=None):
     }]
     r["notes"] = [formula] if formula else []
     r["stage_score"] = entry
+    # 수치화 불가 항목 등 임시 추정은 신뢰도·범위를 함께 실어 보낸다.
+    r["confidence"] = entry.get("confidence")
+    r["score_range"] = entry.get("score_range")
+    r["provisional"] = bool(entry.get("provisional"))
+    if r["score_range"]:
+        lo, hi = r["score_range"]
+        r["breakdown"][0]["short_notes"].append(
+            f"임시 추정 범위 {lo:g}~{hi:g}점 · 신뢰도 낮음 (추정)")
     # 메타 티어는 기존 데이터가 우선이고, 없을 때만 표 값으로 채운다.
     meta = entry.get("meta_tier")
     r["meta_tier"] = meta if meta and meta != "미확인" else None
+    return r
+
+
+def _apply_provisional_estimate(cfg, stage, tier, name):
+    """등장 라운드 미확인 항목의 임시 추정 점수를 적용한다.
+
+    patch_data augment_provisional_estimates의 스테이지별 점수를
+    쓰고, 넓은 범위와 신뢰도 낮음을 결과에 실어 보낸다(추정).
+    확정 점수표 행이 있는 이름은 이 경로를 타지 않는다.
+    """
+    if not name or stage not in OFFER_ROUND:
+        return None
+    data = load_patch_data().get("augment_provisional_estimates", {})
+    entries = data.get("entries", []) if isinstance(data, dict) else []
+    target = _norm(name)
+    entry = next((e for e in entries
+                  if _norm(e.get("name", "")) == target
+                  and (not tier or e.get("rarity") == tier)), None)
+    if not entry:
+        return None
+    label = OFFER_ROUND[stage]
+    score = (entry.get("scores") or {}).get(label)
+    if score is None:
+        return None
+    avg = averages(cfg, stage, tier)["money_gold"]
+    r = _result("composite", _round1(score), avg)
+    r["estimated"] = True
+    r["confidence"] = entry.get("confidence", "low")
+    r["score_range"] = (entry.get("score_ranges") or {}).get(label)
+    r["provisional"] = True
+    basis = entry.get("basis") or "임시 추정"
+    short = f"{label} 임시 추정 · {basis}"
+    if r["score_range"]:
+        lo, hi = r["score_range"]
+        short += f" · 범위 {lo:g}~{hi:g}점 · 신뢰도 낮음 (추정)"
+    r["breakdown"] = [{
+        "label": "임시 추정", "value": r["value"], "estimated": True,
+        "note": basis, "short_notes": [short],
+    }]
+    r["notes"] = [basis]
+    r["stage_score"] = None
     return r
 
 
@@ -1391,6 +1501,7 @@ def _expedition_component(text, cfg, stage, round_num):
         * cfg.get("champion_gold_per_cost", 1)
         + float(model.get("component_anvils", 1))
         * pts["component"] * stage_base
+        * choice_premium(cfg, "component")
         + float(model.get("masterwork_upgrades", 1))
         * (pts["radiant"] - pts["completed"]) * stage_base)
     p = float((model.get("completion_probability") or {})
@@ -1407,7 +1518,9 @@ def _expedition_component(text, cfg, stage, round_num):
             "gross_value": reward, "sacrifice_gold": sacrifice,
             "completion_probability": p, "delay_rounds": delay,
             "note": f"보상 15골드+5단계 챔피언 2명+조합 아이템 모루+"
-                    f"걸작 업그레이드 = {reward:g}점. 잃는 챔피언 "
+                    f"걸작 업그레이드(조합 모루 선택 프리미엄 "
+                    f"x{choice_premium(cfg, 'component'):.2f} 포함, "
+                    f"추정) = {reward:g}점. 잃는 챔피언 "
                     f"{sacrifice:g}골드를 빼고 완료 확률 {p * 100:g}%와 "
                     f"실패 시 손실 {partial:g}점, {delay}라운드 지연 "
                     f"할인 {factor:.2f}배를 적용함 (추정)"}
@@ -1448,12 +1561,17 @@ _NAMED_ITEMS = {
     "찬란한 도적의 장갑": "radiant", "찬란한 쇼진의 창": "radiant",
     "즈롯 차원문": "completed",
 }
-# 모루·소모품 등 이름으로 지급되는 기타 보상
+# 모루·소모품 등 이름으로 지급되는 기타 보상. 모루·행운 상자는
+# 고를 수 있는 지급이라 무작위 기준값에 선택 프리미엄 확률식
+# (choice_premium, 추정)을 곱한다. 값은 (아이템 종류, 프리미엄
+# 설정 이름)이고, 소모품은 (None, 스테이지 기준값 비율)이다.
 _NAMED_EXTRAS = {
-    "유물 모루": ("artifact", 1.0), "완성 아이템 모루": ("completed", 1.0),
-    "조합 아이템 모루": ("component", 1.0),
-    "찬란한 아이템 모루": ("radiant", 1.0),
-    "행운의 아이템 상자": ("completed", 1.0),
+    "유물 모루": ("artifact", "artifact"),
+    "완성 아이템 모루": ("completed", "completed"),
+    "조합 아이템 모루": ("component", "component"),
+    "찬란한 아이템 모루": ("radiant", "radiant"),
+    "찬란한 행운의 아이템 상자": ("radiant", "radiant_lucky_chest"),
+    "행운의 아이템 상자": ("completed", "lucky_chest"),
     "자석 제거기": (None, 0.25), "재조합기": (None, 0.25),
 }
 
@@ -1493,15 +1611,26 @@ def _named_item_components(t, cfg, stage, round_num):
                 continue
             m = re.search(re.escape(name) + r"\s*(\d+)?\s*개?", clause)
             n = int(m.group(1)) if m and m.group(1) else 1
+            premium = 1.0
             if name in _NAMED_ITEMS:
                 unit = pts[_NAMED_ITEMS[name]] * stage_base
             else:
                 kind, rate = _NAMED_EXTRAS[name]
-                unit = (pts[kind] * stage_base if kind
-                        else stage_base * rate)
+                if kind:
+                    # 모루·행운 상자 선택 프리미엄(확률식, 추정)
+                    premium = choice_premium(cfg, rate)
+                    unit = pts[kind] * stage_base * premium
+                else:
+                    unit = stage_base * rate
             comp = {"label": f"{name} {n}개",
                     "value": _round1(n * unit),
                     "note": f"{name} {n}개 가치 {_round1(n * unit):g}점"}
+            if premium != 1.0:
+                comp = mark_estimated(
+                    comp, "모루·행운 상자 선택 프리미엄 확률식")
+                comp["choice_premium"] = round(premium, 3)
+                comp["note"] += (f" (무작위 기준값 x 선택 프리미엄 "
+                                 f"{premium:.2f}배, 추정)")
             # 동전 앞/뒷면 중 하나만 받는 보상과 퀘스트 조건 보상은
             # 확률·완료 할인을 적용한다 (추정).
             comp = apply_condition_discount(comp, clause, cfg)
@@ -2371,11 +2500,23 @@ def parse_components(text, cfg, stage, tier, round_num=None):
         if key == "spatula":
             gained_special_count += n
         pts = cfg["item_points"][key]
-        value = _round1(n * pts * stage_base * repeat_factor)
+        # 'N개 중 M개 선택'·'~ 중 1개 선택'은 고를 수 있는 지급이라
+        # 선택 프리미엄 확률식(추정)을 곱한다. 선택지 수를 못 읽으면
+        # 설정의 기본 선택지 수를 쓴다.
+        premium = 1.0
+        if m_choice:
+            premium = choice_premium(cfg, key, int(m_choice.group(1)))
+        elif re.search(r"중\s*1개(?:를)?\s*선택", clause):
+            premium = choice_premium(cfg, key)
+        value = _round1(n * pts * stage_base * repeat_factor * premium)
         comp = {"label": f"{word} {n}개",
                 "value": value,
                 "note": f"아이템 {pts:g}점 x 스테이지 기준값 "
                         f"{stage_base:g} = {value:g}점"}
+        if premium != 1.0:
+            comp = mark_estimated(comp, "선택 프리미엄 확률식")
+            comp["choice_premium"] = round(premium, 3)
+            comp["note"] += f" (선택 프리미엄 {premium:.2f}배, 추정)"
         if repeat_factor != 1.0:
             comp = mark_estimated(comp, "반복 지급 지연·완료 확률")
         comps.append(_maybe_delay(apply_condition_discount(
@@ -2414,11 +2555,18 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             pool=pool))
 
     # 유물 선택 (휴대용 대장간): '유물 4개 중 1개를 선택'
-    if re.search(r"유물\s*\d+개\s*중\s*1개를\s*선택", t):
-        comps.append({"label": "유물 선택 1개",
-                      "value": _round1(cfg["item_points"]["artifact"]
-                                       * stage_base),
-                      "note": "유물 평균 가치"})
+    _m_artifact_choice = re.search(r"유물\s*(\d+)개\s*중\s*1개를\s*선택", t)
+    if _m_artifact_choice:
+        _premium = choice_premium(cfg, "artifact",
+                                  int(_m_artifact_choice.group(1)))
+        _comp = {"label": "유물 선택 1개",
+                 "value": _round1(cfg["item_points"]["artifact"]
+                                  * stage_base * _premium),
+                 "note": f"유물 평균 가치 x 선택 프리미엄 "
+                         f"{_premium:.2f}배 (추정)"}
+        _comp = mark_estimated(_comp, "선택 프리미엄 확률식")
+        _comp["choice_premium"] = round(_premium, 3)
+        comps.append(_comp)
     # 능력치 강화 소모품 반복 지급
     m_cons = re.search(r"(\d+)\s*라운드마다 능력치 강화 소모품\s*(\d+)개", t)
     if m_cons:
@@ -2812,8 +2960,10 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             offer = parse_offer(calc["effect_ko"], cfg, stage, cand_tier,
                                 round_num)
         # 등장 라운드별 확정 점수표가 있으면 설명 파싱보다 우선한다.
-        override = _apply_stage_score_override(
-            cfg, stage, cand_tier, name, round_num) if name else None
+        override = (_apply_stage_score_override(
+            cfg, stage, cand_tier, name, round_num)
+            or _apply_provisional_estimate(cfg, stage, cand_tier, name)
+            ) if name else None
         if not offer and not override:
             continue
         r = override or _apply_partial_estimate(
@@ -2828,6 +2978,10 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             "confirmed_value": r.get("confirmed_value"),
             "unconfirmed_count": r.get("unconfirmed_count", 0),
             "estimated": r.get("estimated", False),
+            "confidence": r.get("confidence"),
+            "score_range": r.get("score_range"),
+            "provisional": bool(r.get("provisional")),
+            "dominance_unconfirmed": False,
             "diff_label": r["diff_label"], "ratio": r["ratio"],
             "value_tier": value_tier(cfg, r["ratio"]),
             "verdict": verdict(r["ratio"]),
@@ -2861,8 +3015,9 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             offer = (parse_offer(calc["effect_ko"], cfg, stage, cand_tier,
                                  round_num)
                      if calc and calc.get("effect_ko") else None)
-            override = _apply_stage_score_override(
+            override = (_apply_stage_score_override(
                 cfg, stage, cand_tier, n, round_num)
+                or _apply_provisional_estimate(cfg, stage, cand_tier, n))
             if offer or override:
                 r = override or _apply_partial_estimate(
                     evaluate_offer(cfg, stage, cand_tier, offer), calc)
@@ -2877,6 +3032,10 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             "confirmed_value": r.get("confirmed_value"),
             "unconfirmed_count": r.get("unconfirmed_count", 0),
             "estimated": r.get("estimated", False),
+            "confidence": r.get("confidence"),
+            "score_range": r.get("score_range"),
+            "provisional": bool(r.get("provisional")),
+            "dominance_unconfirmed": False,
                     "diff_label": r["diff_label"], "ratio": r["ratio"],
                     "value_tier": value_tier(cfg, r["ratio"]),
                     "verdict": verdict(r["ratio"]),
@@ -2913,7 +3072,23 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
 
     scored = [c for c in candidates if c["ratio"] is not None]
     if scored:
-        max(scored, key=lambda c: c["ratio"])["recommended"] = True
+        top = max(scored, key=lambda c: c["ratio"])
+        # 임시 추정 범위가 다른 후보 점수·범위와 겹치면 우세 미확인이라
+        # 추천 표시를 붙이지 않는다(회의실 합의).
+        def _range_of(c):
+            rng = c.get("score_range")
+            return (rng[0], rng[1]) if rng else (c["value"], c["value"])
+        top_lo, top_hi = _range_of(top)
+        overlap = [c for c in scored if c is not top
+                   and _range_of(c)[0] <= top_hi
+                   and top_lo <= _range_of(c)[1]
+                   and (top.get("score_range") or c.get("score_range"))]
+        if overlap:
+            top["dominance_unconfirmed"] = True
+            for c in overlap:
+                c["dominance_unconfirmed"] = True
+        else:
+            top["recommended"] = True
 
     items = []
     for name in find_named(text, tier_data, "items"):
