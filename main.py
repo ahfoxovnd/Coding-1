@@ -94,9 +94,9 @@ class App(tk.Tk):
         _w, _h = 300, 420
         _x = max(0, self.winfo_screenwidth() - _w - 16)
         self.geometry(f"{_w}x{_h}+{_x}+40")
-        # 사용자가 창 가장자리나 오른쪽 아래 손잡이를 끌어 크기를 조절할 수 있게 한다.
-        self.resizable(True, True)
-        self.minsize(240, 320)
+        self._collapsed = False
+        self._expanded_geometry = f"{_w}x{_h}+{_x}+40"
+        self._pack_infos = []
         self.stage = tk.IntVar(value=2)
         self.tier = tk.StringVar(value="silver")
         self.auto = tk.BooleanVar(value=bool(cfg.get("auto_scan", True)))
@@ -111,6 +111,14 @@ class App(tk.Tk):
         threading.Thread(target=self._check_updates, daemon=True).start()
 
     def _build(self):
+        # 접기/펼치기 머리글: 접으면 이 줄만 남겨 팝업을 최소화해 둔다.
+        header = ttk.Frame(self, padding=(8, 4))
+        header.pack(fill="x")
+        ttk.Label(header, text="TFT 증강 가치", font=("", 10, "bold")).pack(side="left")
+        self.toggle_btn = ttk.Button(header, text="접기 −", width=8,
+                                     command=self.toggle_collapse)
+        self.toggle_btn.pack(side="right")
+
         top = ttk.Frame(self, padding=8)
         top.pack(fill="x")
         basis = tier_data.get("patch_basis", "?")
@@ -155,13 +163,31 @@ class App(tk.Tk):
         self.manual_value = ttk.Entry(manual, width=8)
         self.manual_value.pack(side="left", padx=4)
         ttk.Button(manual, text="판단", command=self.manual).pack(side="left")
-        ttk.Label(self, text="패치 수치·티어는 patch_data.json 하나만 바꾸면 반영됨 · 자동 업데이트 켜짐",
-                  foreground="gray").pack(anchor="w", padx=8)
-        ttk.Label(self, text="오른쪽 아래 모서리를 끌어 팝업 크기를 줄이거나 늘릴 수 있음",
-                  foreground="gray").pack(anchor="w", padx=8, pady=(0, 4))
-        # 오른쪽 아래 크기 조절 손잡이 (창 가장자리 드래그와 함께 사용 가능)
-        grip = ttk.Sizegrip(self)
-        grip.place(relx=1.0, rely=1.0, anchor="se")
+        footer = ttk.Label(self, text="패치 수치·티어는 patch_data.json 하나만 바꾸면 반영됨 · 자동 업데이트 켜짐",
+                           foreground="gray")
+        footer.pack(anchor="w", padx=8)
+        # 접을 때 숨길 본문 위젯들 (머리글만 남김)
+        self._body_widgets = [top, ctl, self.status, self.result, manual, footer]
+
+    def toggle_collapse(self):
+        """팝업을 머리글만 남기고 접거나, 원래 크기로 다시 펼친다."""
+        if not self._collapsed:
+            self._expanded_geometry = self.geometry()
+            self._pack_infos = [(w, w.pack_info()) for w in self._body_widgets]
+            for w, _info in self._pack_infos:
+                w.pack_forget()
+            x = self.winfo_x()
+            y = self.winfo_y()
+            self.geometry(f"{self.winfo_width()}x36+{x}+{y}")
+            self.toggle_btn.config(text="펼치기 +")
+            self._collapsed = True
+        else:
+            for w, info in self._pack_infos:
+                info = {k: v for k, v in info.items() if k != "in"}
+                w.pack(**info)
+            self.geometry(self._expanded_geometry)
+            self.toggle_btn.config(text="접기 −")
+            self._collapsed = False
 
     def _check_updates(self):
         """켤 때 패치 데이터와 새 버전을 확인한다 (실패하면 조용히 넘어감)."""
