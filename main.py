@@ -312,8 +312,8 @@ class App(tk.Tk):
         self.attributes("-topmost", True)
         # 투명도를 조금 높여 게임에 거슬리지 않게 하되 글자는 읽히게 유지
         self.attributes("-alpha", 0.87)
-        # 팝업은 오른쪽 위에 작게 띄운다 (게임 중앙·왼쪽 특성 패널을 가리지 않게)
-        _w, _h = 300, 420
+        # 팝업은 오른쪽 위에 최대한 작게 띄운다 (글자는 9pt로 읽히게 유지)
+        _w, _h = 252, 338
         _x = max(0, self.winfo_screenwidth() - _w - 16)
         self.geometry(f"{_w}x{_h}+{_x}+40")
         self._collapsed = False
@@ -353,9 +353,9 @@ class App(tk.Tk):
         style.configure("TLabel", background=UI_BG, foreground=UI_TEXT)
         style.configure("Muted.TLabel", foreground=UI_MUTED, font=(UI_FONT, 8))
         style.configure("Title.TLabel", foreground=UI_TEXT,
-                        font=(UI_FONT, 11, "bold"))
+                        font=(UI_FONT, 10, "bold"))
         style.configure("Gold.TLabel", foreground=UI_GOLD_BRIGHT,
-                        font=(UI_FONT, 11, "bold"))
+                        font=(UI_FONT, 10, "bold"))
         style.configure("TRadiobutton", background=UI_BG, foreground=UI_TEXT,
                         indicatorcolor=UI_PANEL)
         style.map("TRadiobutton",
@@ -365,7 +365,7 @@ class App(tk.Tk):
                         indicatorcolor=UI_PANEL)
         style.map("TCheckbutton", background=[("active", UI_PANEL)])
         style.configure("TButton", background=UI_PANEL, foreground=UI_TEXT,
-                        bordercolor=UI_GOLD, padding=(6, 2))
+                        bordercolor=UI_GOLD, padding=(4, 1))
         style.map("TButton",
                   background=[("active", "#1b2a4a"), ("pressed", "#24365e")],
                   foreground=[("active", UI_GOLD_BRIGHT)])
@@ -381,24 +381,24 @@ class App(tk.Tk):
     def _build(self):
         # 접기/펼치기 머리글: 접으면 이 줄만 남겨 팝업을 최소화해 둔다.
         # 접기/펼치기 버튼은 머리글 오른쪽 끝에 둔다.
-        header = ttk.Frame(self, padding=(10, 6, 6, 4))
+        header = ttk.Frame(self, padding=(8, 4, 4, 2))
         header.pack(fill="x")
         header.columnconfigure(0, weight=1)
         ttk.Label(header, text="◆ TFT 증강 가치",
                   style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        self.toggle_btn = ttk.Button(header, text="접기 −", width=8,
+        self.toggle_btn = ttk.Button(header, text="접기 −", width=7,
                                      command=self.toggle_collapse)
         self.toggle_btn.grid(row=0, column=1, sticky="e")
         # 머리글 아래 골드 구분선 (접힌 상태에서도 그대로 남는다)
-        ttk.Separator(self, style="Gold.TSeparator").pack(fill="x", padx=10)
+        ttk.Separator(self, style="Gold.TSeparator").pack(fill="x", padx=8)
 
-        top = ttk.Frame(self, padding=8)
+        top = ttk.Frame(self, padding=(8, 4, 8, 2))
         top.pack(fill="x")
         basis = tier_data.get("patch_basis", "?")
         ttk.Label(top, text=f"패치 {cfg.get('patch', '?')} · 영상 공식 + "
                             f"메타 티어 {basis} 기준").pack(anchor="w")
         row = ttk.Frame(top)
-        row.pack(fill="x", pady=4)
+        row.pack(fill="x", pady=2)
         ttk.Label(row, text="스테이지").pack(side="left")
         for s in (2, 3, 4):
             ttk.Radiobutton(row, text=str(s), value=s, variable=self.stage,
@@ -410,7 +410,7 @@ class App(tk.Tk):
             ttk.Radiobutton(row2, text=label, value=value, variable=self.tier,
                             command=self.refresh).pack(side="left")
         self.avg_label = ttk.Label(top, style="Gold.TLabel")
-        self.avg_label.pack(anchor="w", pady=6)
+        self.avg_label.pack(anchor="w", pady=2)
 
         ctl = ttk.Frame(self, padding=(8, 0))
         ctl.pack(fill="x")
@@ -419,40 +419,40 @@ class App(tk.Tk):
         ttk.Button(ctl, text="지금 인식", command=self.scan_now).pack(side="right")
         self.status = ttk.Label(self, text="자동 인식 대기 중…",
                                 style="Muted.TLabel")
-        self.status.pack(anchor="w", padx=8, pady=2)
+        self.status.pack(anchor="w", padx=8, pady=1)
 
-        self.result = tk.Text(self, height=11, wrap="word",
-                              font=(UI_FONT, 10), bg=UI_PANEL, fg=UI_TEXT,
+        self.result = tk.Text(self, height=8, wrap="word",
+                              font=(UI_FONT, 9), bg=UI_PANEL, fg=UI_TEXT,
                               insertbackground=UI_TEXT, relief="flat",
                               highlightthickness=1,
                               highlightbackground="#2a3a5c",
-                              highlightcolor=UI_GOLD, padx=8, pady=6)
+                              highlightcolor=UI_GOLD, padx=6, pady=4)
         # 결과 글자 색상: 추천 후보는 이름·점수·가치·메타 줄까지 전부 금색,
         # 그 외 후보의 이득 줄은 초록, 손해 줄은 빨강
         self.result.tag_configure("rec", foreground=UI_GOLD_BRIGHT,
-                                  font=(UI_FONT, 10, "bold"))
+                                  font=(UI_FONT, 9, "bold"))
         self.result.tag_configure("gain", foreground=UI_GREEN)
         self.result.tag_configure("loss", foreground=UI_RED)
         self.result.tag_configure("dim", foreground=UI_MUTED,
                                   font=(UI_FONT, 9))
         self.result.tag_configure("calc", foreground="#f59e0b",
                                   font=(UI_FONT, 9))
-        self.result.pack(fill="both", expand=True, padx=8, pady=6)
+        self.result.pack(fill="both", expand=True, padx=6, pady=4)
 
         manual = ttk.LabelFrame(
-            self, text="수동 입력 (돈 골드 / 아이템 점수 / 전투 점수)", padding=6)
-        manual.pack(fill="x", padx=8, pady=4)
+            self, text="수동 입력", padding=4)
+        manual.pack(fill="x", padx=6, pady=2)
         self.manual_kind = tk.StringVar(value="money")
         for label, value in [("돈", "money"), ("아이템", "item"),
                              ("전투", "combat")]:
             ttk.Radiobutton(manual, text=label, value=value,
                             variable=self.manual_kind).pack(side="left")
-        self.manual_value = ttk.Entry(manual, width=8)
+        self.manual_value = ttk.Entry(manual, width=6)
         self.manual_value.pack(side="left", padx=4)
         ttk.Button(manual, text="판단", command=self.manual).pack(side="left")
-        footer = ttk.Label(self, text="패치 수치·티어는 patch_data.json 하나만 바꾸면 반영됨 · 자동 업데이트 켜짐",
+        footer = ttk.Label(self, text="자동 업데이트 켜짐",
                            style="Muted.TLabel")
-        footer.pack(anchor="w", padx=8)
+        footer.pack(anchor="w", padx=6, pady=(0, 2))
         # 접을 때 숨길 본문 위젯들 (머리글만 남김)
         self._body_widgets = [top, ctl, self.status, self.result, manual, footer]
 
@@ -465,7 +465,7 @@ class App(tk.Tk):
                 w.pack_forget()
             x = self.winfo_x()
             y = self.winfo_y()
-            self.geometry(f"{self.winfo_width()}x44+{x}+{y}")
+            self.geometry(f"{self.winfo_width()}x36+{x}+{y}")
             self.toggle_btn.config(text="펼치기 +")
             self._collapsed = True
             # 팝업을 접어도 카드 하단 배지는 계속 보이게 둔다.
