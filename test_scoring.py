@@ -62,4 +62,4 @@ assert r3["candidates"] == [] and r3["items"] == []
 # 메타 티어 목록에 없는 이름은 미확인(None)
 assert scoring.meta_tier_of(td, "없는증강") is None
 
-print("모든 테스트 통과")
+print("ALL TESTS PASSED")
