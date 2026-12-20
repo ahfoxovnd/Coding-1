@@ -119,8 +119,10 @@ DEFAULT_CONFIG = {
     # 아래 비율은 근거를 찾기 어려워 (추정)으로 쓰고 팝업에 표시한다.
     "movement_restriction_loss_rate": 0.10,
     "spatula_upside_rate": 0.20,
-    # 아이템 칸 소모: 메인 딜러 칸이라 완성 아이템 가치의 75%를 뺀다.
-    "item_slot_cost_rate": 0.75,
+    # 아이템 칸 소모: 그 칸에 완성 아이템을 넣을 수 있었으므로
+    # 완성 아이템 가치 전부를 기회비용으로 뺀다 (추정). 보유자
+    # 스탯은 따로 더하므로 칸 비용을 할인하면 U.R.F처럼 과대평가된다.
+    "item_slot_cost_rate": 1.0,
     "xp_condition_decay": 0.9,
     # 가치 티어 구간: 평균 대비 비율 (영상 공식)
     "value_tier_thresholds": {"S": 1.3, "A": 1.1, "B": 0.9, "C": 0.7},
@@ -1311,8 +1313,8 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             # 원하는 상징 고점과 왕관 인원+1 추가분 (추정 비율)
             comps.append(spatula_upside_component(word, n, cfg, stage))
             # 상징/왕관 아이템은 챔피언 아이템 칸을 하나 소모한다.
-            # 메인 딜러 칸이라 완성 아이템 가치의 75%를 뺀다 (추정).
-            slot_rate = cfg.get("item_slot_cost_rate", 0.75)
+            # 완성 아이템 가치 전부를 기회비용으로 뺀다 (추정).
+            slot_rate = cfg.get("item_slot_cost_rate", 1.0)
             completed_value = _round1(
                 n * cfg["item_points"]["completed"] * stage_base)
             slot_value = _round1(completed_value * slot_rate)

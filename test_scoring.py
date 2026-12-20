@@ -198,18 +198,18 @@ assert "남은 9.5라운드" in " ".join(_body_gold.get("short_notes",[])), _bod
 assert "라운드당 5.5관여" in " ".join(_body_gold.get("short_notes",[])), _body_gold
 assert "판" not in " ".join(_body_gold.get("short_notes",[])), _body_gold
 
-# U.R.F: 뒤집개 20 + 상징 고점·왕관 4(추정) - 아이템 칸 15(추정,
-# 완성 20 x 0.75) + 보유자 스탯 44 x 0.75 = 42점.
+# U.R.F: 뒤집개 20 + 상징 고점·왕관 4(추정) - 아이템 칸 20(추정,
+# 완성 아이템 가치 전부) + 보유자 스탯 44 x 0.75 = 37점.
 _urf = c5["U.R.F"]
-assert _urf["value"] == 42 and _urf["estimated"], _urf
-assert _urf["value_tier"] == "S" and _urf["meta_tier"] == "A", _urf
+assert _urf["value"] == 37 and _urf["estimated"], _urf
+assert _urf["value_tier"] == "A" and _urf["meta_tier"] == "A", _urf
 _urf_item = [b for b in _urf["breakdown"] if b["label"] == "뒤집개 1개"][0]
 _urf_upside = [b for b in _urf["breakdown"] if "상징 고점" in b["label"]][0]
 _urf_slot = [b for b in _urf["breakdown"] if b.get("item_slot_cost")][0]
 _urf_stat = [b for b in _urf["breakdown"] if "보유자 스탯" in b["label"]][0]
 assert _urf_item["value"] == 20, _urf_item
 assert _urf_upside["value"] == 4 and _urf_upside["estimated"], _urf_upside
-assert _urf_slot["value"] == -15 and _urf_slot["estimated"], _urf_slot
+assert _urf_slot["value"] == -20 and _urf_slot["estimated"], _urf_slot
 assert _urf_stat["combat_points"] == 44, _urf_stat
 assert _urf_stat["scope_factor"] == _body_stat["scope_factor"], _urf_stat
 assert _urf_stat["value"] == 33, _urf_stat
