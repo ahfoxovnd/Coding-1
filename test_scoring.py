@@ -352,10 +352,10 @@ assert _name_only["candidates"][0]["calculation"]["methods"], _name_only
 print("전체 증강 데이터 테스트 통과")
 
 # 등장 라운드별 확정 점수표(2026-12-20, patch_data data_version 16)
-assert scoring.load_patch_data()["data_version"] == 18
+assert scoring.load_patch_data()["data_version"] == 19
 _stage_scores = scoring.augment_stage_score_entries()
 assert len(_stage_scores) == 500, len(_stage_scores)
-assert sum(1 for e in _stage_scores if e.get("recalculated")) == 59
+assert sum(1 for e in _stage_scores if e.get("recalculated")) == 60
 assert scoring.augment_offered_stages("하나, 둘, 다섯!", "silver") == ["4-2"]
 assert scoring.augment_offered_stages("권투 교습", "silver") == ["3-2", "4-2"]
 # 권투 교습 재계산(기본 아이템 비교 기준): 챔피언 체력 허리띠
@@ -369,11 +369,11 @@ _box4 = scoring.analyze_screen_text(cfg, td, "4-2\n권투 교습",
                                     stage=4, tier="silver")["candidates"][0]
 assert _box4["value"] == 20.0 and _box4["value_tier"] == "B", _box4
 assert _box4["diff"] == 0.0, _box4
-# 수호자의 호의 v18 = 13.9점(기존 +1 상황 보정 제거).
+# 수호자의 호의는 이견 보류 4행이라 v17 값 14.7점 유지(기존 +1 상황 보정 포함).
 _guard = scoring.analyze_screen_text(
     cfg, td, "2-1\n수호자의 호의", stage=2,
     tier="gold")["candidates"][0]
-assert _guard["value"] == 13.9 and _guard["diff"] == -1.1, _guard
+assert _guard["value"] == 14.7 and _guard["diff"] == -0.3, _guard
 assert _guard["value_tier"] == "B" and _guard["estimated"], _guard
 _box2 = scoring.analyze_screen_text(cfg, td, "2-1\n권투 교습",
                                     stage=2, tier="silver")["candidates"][0]
@@ -478,15 +478,23 @@ assert [c["name"] for c in _photo_r["candidates"]] == [
 print("제목+설명 한 줄 OCR 판독 테스트 통과")
 
 
-# 초반 약함·후반 강함 v18 8행 (2026-12-20 승인)
+# 초반 약함·후반 강함 v19 (2026-12-21 사용자 승인: 이견 없는 4행만 반영)
 for _name, _stage, _tier, _value, _diff in (
         ("재빠른 더블 킬", 2, "gold", 19.9, 4.9),
-        ("신중한 제작", 2, "silver", 12.0, 2.0),
         ("서사적 새로고침", 3, "gold", 24.0, 3.0),
         ("허리띠 제작자 II", 4, "gold", 37.0, 7.0),
-        ("예상된 예상 밖의 결과", 2, "prismatic", 24.7, -0.3),
-        ("부스터 박스", 2, "prismatic", 20.2, -4.8),
         ("빛비늘 정수", 2, "prismatic", 26.3, 1.3)):
+    _c = scoring.analyze_screen_text(
+        cfg, td, f"{_stage}-{'1' if _stage == 2 else '2'}\n{_name}",
+        stage=_stage, tier=_tier)["candidates"][0]
+    assert _c["value"] == _value and _c["diff"] == _diff, _c
+    assert _c["estimated"], _c
+# 이견 보류 4행은 v17 값 유지(텔레그램 재토의 중, v19)
+for _name, _stage, _tier, _value, _diff in (
+        ("신중한 제작", 2, "silver", 13.3, 3.3),
+        ("부스터 박스", 2, "prismatic", 21.8, -3.2),
+        ("예상된 예상 밖의 결과", 2, "prismatic", 29.0, 4.0),
+        ("수호자의 호의", 2, "gold", 14.7, -0.3)):
     _c = scoring.analyze_screen_text(
         cfg, td, f"{_stage}-{'1' if _stage == 2 else '2'}\n{_name}",
         stage=_stage, tier=_tier)["candidates"][0]
@@ -499,4 +507,4 @@ _parsed_double = _parsed("재빠른 더블 킬", 2, "gold")
 assert _parsed_double["value"] == 19.9, _parsed_double
 _parsed_epic = _parsed("서사적 새로고침", 3, "gold")
 assert _parsed_epic["value"] == 24.0, _parsed_epic
-print("초반 약함·후반 강함 v18 테스트 통과")
+print("초반 약함·후반 강함 v19 테스트 통과")
