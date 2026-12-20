@@ -148,7 +148,7 @@ class BadgeOverlay(tk.Toplevel):
             return
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         bw = int(sw * 0.175)
-        bh = max(52, int(sh * 0.062))
+        bh = max(40, int(sh * 0.048))
         top = int(sh * self.BADGE_TOP)
         for i, cand in enumerate(candidates[:3]):
             cx = int(sw * self.CARD_CENTERS[i])
@@ -161,11 +161,8 @@ class BadgeOverlay(tk.Toplevel):
                              fill="#101827",
                              outline="#f2b84b" if rec else "#5b6b8c",
                              width=3 if rec else 2)
-            name = cand.get("name") or "이름 미확인"
-            title = ("★추천 " if rec else "") + name
-            c.create_text(cx, top + bh * 0.30, text=title,
-                          fill="#ffd97a" if rec else "#ffffff",
-                          font=("", 12, "bold"))
+            # 배지에는 증강 이름 없이 점수와 티어만 표시한다.
+            # 이름은 오른쪽 팝업에서 확인한다.
             if cand.get("value") is None:
                 sub = f"메타 {cand.get('meta_tier') or '미확인'} · 가치 미확인"
                 color = "#c9d4e8"
@@ -174,8 +171,10 @@ class BadgeOverlay(tk.Toplevel):
                 color = "#4ade80" if str(diff).startswith("+") else "#f87171"
                 sub = (f"{diff} · 가치 {cand.get('value_tier', '?')} · "
                        f"메타 {cand.get('meta_tier') or '미확인'}")
-            c.create_text(cx, top + bh * 0.70, text=sub, fill=color,
-                          font=("", 11, "bold"))
+            if rec:
+                sub = "★추천 " + sub
+            c.create_text(cx, top + bh * 0.52, text=sub, fill=color,
+                          font=("", 12, "bold"))
         self.deiconify()
         self.lift()
 
@@ -290,8 +289,7 @@ class App(tk.Tk):
             self.geometry(f"{self.winfo_width()}x36+{x}+{y}")
             self.toggle_btn.config(text="펼치기 +")
             self._collapsed = True
-            if hasattr(self, "badges"):
-                self.badges.hide()
+            # 팝업을 접어도 카드 하단 배지는 계속 보이게 둔다.
         else:
             for w, info in self._pack_infos:
                 info = {k: v for k, v in info.items() if k != "in"}
@@ -386,10 +384,9 @@ class App(tk.Tk):
                      f"뜨면 자동 표시, 인식 정확도 미확인)")
             return
         self.status.config(text=f"{now} 자동 인식 완료 (정확도 미확인, 문구 확인 필요)")
-        # 카드 하단 배지 표시 (접힌 상태에서는 숨김)
+        # 카드 하단 배지는 팝업 접힘 여부와 관계없이 계속 표시한다.
         self._last_candidates = result["candidates"]
-        if not self._collapsed:
-            self.badges.show_candidates(result["candidates"])
+        self.badges.show_candidates(result["candidates"])
 
         lines = [f"[{result['stage']}스테이지 · "
                  f"{TIER_LABEL.get(result['tier'], result['tier'])}]"]
