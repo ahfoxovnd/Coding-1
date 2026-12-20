@@ -77,6 +77,34 @@ DEFAULT_CONFIG = {
                         "unfit_residual": 0.2},
     # 처치 관여: 라운드당 5~6회(사용자 실측 범위)의 중간값 5.5회.
     "takedowns_per_round": 5.5,
+    # 이름으로 지급되는 챔피언의 단계(상점가). 이거나 들어봐의
+    # 루시안 2단계·갈리오 3단계만 등록한다.
+    "champion_costs": {"루시안": 2, "갈리오": 3},
+    # 재즈 특성: 활성 특성 하나당 체력·피해 증폭 (2재즈 1%, 3재즈
+    # 1.5%, 4재즈는 재즈 챔피언이 50% 추가). 이거나 들어봐의
+    # 220%는 피해 증폭 +220%가 아니라 이 특성 보너스를 220% 더
+    # 받는 배율이다. 예상 재즈 단계·활성 특성 수·재즈 챔피언만
+    # 받는 범위 계수·체력% 환산 기준 체력은 (추정)이다.
+    "jazz_trait_bonus": {
+        "per_trait_pct": {"2": 1.0, "3": 1.5},
+        "expected_tier": {"2": 2.5, "3": 3, "4": 3},
+        "expected_active_traits": {"2": 6, "3": 7, "4": 8},
+        "scope_factor": 0.75,
+        "hp_pct_base_hp": 900,
+    },
+    # 탐사 보상: 15골드 + 5단계 챔피언 2명 + 조합 아이템 모루 +
+    # 걸작 업그레이드(완성 아이템을 찬란한 아이템으로 업그레이드).
+    # 보상 구성은 확인, 예상 완료 라운드·완료 확률·실패 시 이미
+    # 잃은 챔피언 가치는 (추정)이다.
+    "expedition_reward": {
+        "gold": 15,
+        "five_cost_champions": 2,
+        "component_anvils": 1,
+        "masterwork_upgrades": 1,
+        "expected_delay_rounds": {"2": 12, "3": 11, "4": 9},
+        "completion_probability": {"2": 0.85, "3": 0.65, "4": 0.4},
+        "partial_sacrifice_rate": 0.5,
+    },
     # 아래 비율은 근거를 찾기 어려워 (추정)으로 쓰고 팝업에 표시한다.
     "movement_restriction_loss_rate": 0.10,
     "spatula_upside_rate": 0.20,
@@ -785,7 +813,19 @@ def combat_points_to_gold(cfg, stage, tier, combat_points):
     return combat_points
 
 
+def _strip_trait_multiplier_phrases(text):
+    """'피해 증폭을 220% 더 얻습니다'의 220을 스탯 수치로 읽지 않는다.
+
+    이 수치는 특성 보너스를 몇 % 더 받는지 나타내는 배율이지
+    피해 증폭 +220%가 아니다. 이거나 들어봐를 150점으로
+    계산하던 오인식의 원인이라, 스탯 파싱 전에 지운다.
+    """
+    return re.sub(r"\d+(?:\.\d+)?\s*%\s*더\s*(?:얻|획득|받)[가-힣]*",
+                  "", text or "")
+
+
 def _stat_kwargs(text):
+    text = _strip_trait_multiplier_phrases(text)
     stat_keys = [("공격력", "ad"), ("주문력", "ap"),
                  ("공격 속도", "attack_speed"), ("공격속도", "attack_speed"),
                  ("피해 증폭", "amp"), ("체력", "hp"),
@@ -901,6 +941,139 @@ def _repeat_takedown_gold_component(text, cfg, stage, round_num):
                   f"라운드당 {per_round:g}관여 ÷ {per:g} = {value:g} (추정)")
     return comp
 
+def _named_champion_components(text, cfg):
+    """'루시안과 갈리오를 획득합니다'처럼 이름으로 주는 챔피언.
+
+    단계가 등록된 챔피언만 상점가로 계산한다. 등록이 없으면
+    단계를 지어내지 않고 세지 않는다.
+    """
+    costs = (cfg or {}).get("champion_costs") or {}
+    comps = []
+    for clause in _clauses(text):
+        if not re.search(r"획득|얻|받", clause):
+            continue
+        names = [n for n in costs if n in clause]
+        if not names:
+            continue
+        value = sum(costs[n] for n in names) * \
+            cfg.get("champion_gold_per_cost", 1)
+        detail = "+".join(str(costs[n]) for n in names)
+        comp = {"label": "·".join(names) + " 획득", "value": value,
+                "note": f"{'·'.join(names)} 상점가 {detail} = {value:g}점"}
+        comp = _short(comp, f"{'·'.join(names)}: {detail} = {value:g}")
+        comps.append(comp)
+    return comps
+
+
+def _jazz_multiplier_component(text, cfg, stage):
+    """이거나 들어봐: 재즈 특성 보너스를 220% 더 받는 효과.
+
+    재즈 특성은 활성 특성(고유 제외) 하나당 체력·피해 증폭을
+    2재즈 1%, 3재즈 1.5%씩 준다. 증강은 재즈 챔피언만 이
+    보너스를 220% 더 받으므로, 추가분은
+    특성당 수치 x 예상 활성 특성 수 x 220%다. 피해 증폭
+    +220%로 읽으면 안 된다. 예상 재즈 단계·활성 특성 수,
+    재즈 챔피언만 받는 범위, 체력% 환산, 특성 조건 확률은
+    (추정)이다.
+    """
+    m = re.search(r"재즈 특성으로부터 체력 및 피해 증폭을\s*"
+                  r"(\d+(?:\.\d+)?)\s*%\s*더", text or "")
+    if not m:
+        return None
+    multiplier = float(m.group(1)) / 100
+    model = dict(DEFAULT_CONFIG["jazz_trait_bonus"])
+    model.update((cfg or {}).get("jazz_trait_bonus") or {})
+    per_trait_table = model.get("per_trait_pct", {})
+    lo = float(per_trait_table.get("2", 1.0))
+    hi = float(per_trait_table.get("3", 1.5))
+    tier = float((model.get("expected_tier") or {}).get(str(stage), 3))
+    # 2재즈와 3재즈 사이면 특성당 수치를 비례로 잇는다.
+    per_trait = lo + (hi - lo) * min(1.0, max(0.0, tier - 2))
+    active = float((model.get("expected_active_traits") or {})
+                   .get(str(stage), 7))
+    extra_pct = per_trait * active * multiplier
+    s = cfg["stat_points"]
+    amp_points = extra_pct / s["amp_pct_per_point"]
+    hp_points = (extra_pct / 100 * float(model.get("hp_pct_base_hp", 900))
+                 / s["hp_per_point"])
+    raw = _round1(amp_points + hp_points)
+    scope = float(model.get("scope_factor", 0.75))
+    p = (cfg.get("conditional_probability") or {}).get("trait", 0.6)
+    value = _round1(raw * scope * p)
+    comp = {"label": "재즈 특성 추가 스탯", "value": value,
+            "gross_value": raw, "combat_points": raw,
+            "jazz_multiplier": multiplier,
+            "expected_active_traits": active,
+            "note": f"재즈 특성당 체력·피해 증폭 {per_trait:g}% x "
+                    f"활성 특성 {active:g}개 x {multiplier * 100:g}% "
+                    f"추가 = 체력·피해 증폭 +{extra_pct:g}%. "
+                    f"스탯 {raw:g}점에 재즈 챔피언 범위 {scope:g}와 "
+                    f"특성 조건 확률 {p * 100:g}%를 곱함 (추정)"}
+    comp = mark_estimated(comp, "예상 활성 특성 수·재즈 챔피언 범위·"
+                                "체력% 환산·특성 조건 확률")
+    comp = _short(comp, f"재즈 추가: 특성 {active:g}개 × {per_trait:g}% "
+                  f"× {multiplier * 100:g}% = +{extra_pct:g}% (추정)")
+    comp = _short(comp, f"재즈 챔피언만·조건: {raw:g} × {scope:g} × "
+                  f"{p * 100:g}% = {value:g} (추정)")
+    return comp
+
+
+def _expedition_component(text, cfg, stage, round_num):
+    """탐사: 챔피언 33골드 가치를 잃으면 받는 강력한 보상.
+
+    보상은 15골드 + 5단계 챔피언 2명 + 조합 아이템 모루 +
+    걸작 업그레이드(완성 아이템을 찬란한 아이템으로 업그레이드,
+    가치 차이는 찬란한 5점-완성 2점)다. 33골드는 골드 손실이
+    아니라 잃어야 하는 챔피언 가치라, 보상에서 빼고 계산한다.
+    아이템 가치는 다른 구성요소와 같이 선택 스테이지 기준값으로
+    환산한다. 완료까지 걸리는 라운드와 완료 확률, 실패했을 때
+    이미 잃은 챔피언 가치는 (추정)이며, 순보상에는 남은 전투
+    비율로 지연 할인을 적용한다.
+    """
+    m = re.search(r"(\d+(?:\.\d+)?)\s*골드 가치에 해당하는 챔피언을 "
+                  r"잃으면 강력한 보상", text or "")
+    if not m:
+        return None
+    sacrifice = float(m.group(1))
+    model = dict(DEFAULT_CONFIG["expedition_reward"])
+    model.update((cfg or {}).get("expedition_reward") or {})
+    stage_base = cfg["stage_base"][str(stage)]
+    pts = cfg["item_points"]
+    reward = _round1(
+        float(model.get("gold", 15))
+        + float(model.get("five_cost_champions", 2)) * 5
+        * cfg.get("champion_gold_per_cost", 1)
+        + float(model.get("component_anvils", 1))
+        * pts["component"] * stage_base
+        + float(model.get("masterwork_upgrades", 1))
+        * (pts["radiant"] - pts["completed"]) * stage_base)
+    p = float((model.get("completion_probability") or {})
+              .get(str(stage), 0.65))
+    delay = int((model.get("expected_delay_rounds") or {})
+                .get(str(stage), 11))
+    partial = sacrifice * float(model.get("partial_sacrifice_rate", 0.5))
+    expected_net = p * (reward - sacrifice) - (1 - p) * partial
+    now = remaining_player_combats(cfg, stage, round_num)
+    after = remaining_player_combats(cfg, stage, round_num, delay)
+    factor = after / now if now else 0
+    value = _round1(expected_net * factor)
+    comp = {"label": "탐사 보상", "value": value,
+            "gross_value": reward, "sacrifice_gold": sacrifice,
+            "completion_probability": p, "delay_rounds": delay,
+            "note": f"보상 15골드+5단계 챔피언 2명+조합 아이템 모루+"
+                    f"걸작 업그레이드 = {reward:g}점. 잃는 챔피언 "
+                    f"{sacrifice:g}골드를 빼고 완료 확률 {p * 100:g}%와 "
+                    f"실패 시 손실 {partial:g}점, {delay}라운드 지연 "
+                    f"할인 {factor:.2f}배를 적용함 (추정)"}
+    comp = mark_estimated(comp, "탐사 완료 확률·완료까지 라운드·"
+                                "실패 시 손실")
+    comp = _short(comp, f"보상: 15골드+5단계 2명+조합 모루+걸작 "
+                  f"= {reward:g}")
+    comp = _short(comp, f"희생 {sacrifice:g}골드·완료 {p * 100:g}%·"
+                  f"{delay}라운드 후 = {value:g} (추정)")
+    return comp
+
+
 def parse_components(text, cfg, stage, tier, round_num=None):
     """설명 전체를 골드 환산 구성요소 목록으로 쪼갠다.
 
@@ -975,6 +1148,15 @@ def parse_components(text, cfg, stage, tier, round_num=None):
              "value": cost * n * cfg.get("champion_gold_per_cost", 1)},
             clause, cfg), clause, cfg, stage, round_num))
 
+    # 이름으로 지급되는 챔피언 (루시안·갈리오 등 등록된 단계만)
+    comps.extend(_named_champion_components(t, cfg))
+
+    # 탐사 퀘스트 보상: 잃는 챔피언 가치는 보상에서 빼서 계산하므로
+    # 아래 골드 손실로 또 세지 않는다.
+    expedition = _expedition_component(t, cfg, stage, round_num)
+    if expedition:
+        comps.append(expedition)
+
     repeat_gold = _repeat_takedown_gold_component(t, cfg, stage, round_num)
     if repeat_gold:
         comps.append(repeat_gold)
@@ -982,6 +1164,8 @@ def parse_components(text, cfg, stage, tier, round_num=None):
     # 골드 획득/손실 (증강 획득 문구의 등급 단어와 겹치지 않게 숫자+골드만)
     for clause in _clauses(t):
         if repeat_gold and "처치" in clause and "회마다" in clause:
+            continue
+        if expedition and "강력한 보상" in clause:
             continue
         for m in re.finditer(r"(\d+(?:\.\d+)?)\s*골드", clause):
             amount = float(m.group(1))
@@ -1086,6 +1270,12 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             cfg, stage, item_count=item_count, round_num=round_num,
             pool=pool))
 
+    # 재즈 특성 배율(이거나 들어봐)은 특성 보너스 기준으로 따로
+    # 계산한다. 배율 수치는 _stat_kwargs가 지우므로 중복되지 않는다.
+    jazz_comp = _jazz_multiplier_component(t, cfg, stage)
+    if jazz_comp:
+        comps.append(jazz_comp)
+
     stat_comp = _stat_component(t, cfg, stage, tier, round_num)
     if stat_comp:
         comps.append(stat_comp)
@@ -1100,7 +1290,9 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             return 3.5
         if "상징" in label:
             return 1
-        if "챔피언" in label:
+        if "탐사 보상" in label:
+            return 2.5
+        if "챔피언" in label or "획득" in label and "·" in label:
             return 2
         if "아이템" in label and "대기석 변환" not in label:
             return 3
@@ -1172,8 +1364,10 @@ def parse_offer(text, cfg=None, stage=2, tier="silver", round_num=None):
                  ("방어력", "armor"), ("마법 저항력", "mr"),
                  ("마나 재생", "mana_regen")]
     kwargs = {}
+    stat_text = _strip_trait_multiplier_phrases(t)
     for word, key in stat_keys:
-        m = re.search(re.escape(word) + r"[^0-9]{0,6}(\d+(?:\.\d+)?)", t)
+        m = re.search(re.escape(word) + r"[^0-9]{0,6}(\d+(?:\.\d+)?)",
+                      stat_text)
         if m:
             kwargs[key] = float(m.group(1))
     if kwargs:

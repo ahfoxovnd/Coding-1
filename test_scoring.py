@@ -214,6 +214,36 @@ assert _urf_stat["combat_points"] == 44, _urf_stat
 assert _urf_stat["scope_factor"] == _body_stat["scope_factor"], _urf_stat
 assert _urf_stat["value"] == 33, _urf_stat
 
+# 이거나 들어봐: 220%는 피해 증폭 +220%가 아니라 재즈 특성 보너스
+# (활성 특성 하나당 체력·피해 증폭 2재즈 1%, 3재즈 1.5%)의 배율이다.
+# 2-1: 특성 6개 x 1.25% x 220% = +16.5%, 스탯 26.4점 x 재즈 챔피언
+# 범위 0.75 x 특성 조건 확률 60%(추정) = 11.9점 + 루시안 2단계·
+# 갈리오 3단계 5점 = 16.9점 (골드 기준 15점).
+assert scoring._stat_kwargs(
+    "체력 및 피해 증폭을 220% 더 얻습니다") == {}
+_jazz = scoring.analyze_screen_text(cfg, td, "2-1\n이거나 들어봐",
+                                    stage=2, tier="gold")
+_jazz = _jazz["candidates"][0]
+assert _jazz["value"] == 16.9 and _jazz["avg"] == 15, _jazz
+assert _jazz["diff"] == 1.9 and _jazz["estimated"], _jazz
+assert [b["value"] for b in _jazz["breakdown"]] == [5, 11.9], _jazz
+_jazz3 = scoring.analyze_screen_text(cfg, td, "3-2\n이거나 들어봐",
+                                     stage=3, tier="gold")
+assert _jazz3["candidates"][0]["value"] == 21.7, _jazz3
+assert _jazz3["candidates"][0]["avg"] == 21, _jazz3
+
+# 탐사: 33골드는 골드 손실이 아니라 잃어야 하는 챔피언 가치다.
+# 보상 15골드+5단계 2명+조합 모루+걸작 업그레이드 = 45점(2-1 기준),
+# 희생 33골드를 빼고 완료 확률 85%·12라운드 지연(추정)을 적용하면
+# 4.3점 + 즉시 3단계 챔피언 3점 = 7.3점 (실버 기준 10점).
+_exp = scoring.analyze_screen_text(cfg, td, "2-1\n탐사",
+                                   stage=2, tier="silver")
+_exp = _exp["candidates"][0]
+assert _exp["value"] == 7.3 and _exp["avg"] == 10, _exp
+assert _exp["diff"] == -2.7 and _exp["estimated"], _exp
+assert [b["value"] for b in _exp["breakdown"]] == [3, 4.3], _exp
+assert all("33골드 손실" not in b["label"] for b in _exp["breakdown"])
+
 print("모든 테스트 통과")
 
 # 등급 구분: 이름 등록부·색상

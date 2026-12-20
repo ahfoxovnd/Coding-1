@@ -1,5 +1,5 @@
 {
- "data_version": 12,
+ "data_version": 13,
  "patch": "19.2",
  "config": {
   "patch": "19.2",
@@ -111,6 +111,45 @@
   "main_dealer_damage_share": {
    "min": 0.7,
    "max": 0.8
+  },
+  "champion_costs": {
+   "루시안": 2,
+   "갈리오": 3
+  },
+  "jazz_trait_bonus": {
+   "per_trait_pct": {
+    "2": 1.0,
+    "3": 1.5
+   },
+   "expected_tier": {
+    "2": 2.5,
+    "3": 3,
+    "4": 3
+   },
+   "expected_active_traits": {
+    "2": 6,
+    "3": 7,
+    "4": 8
+   },
+   "scope_factor": 0.75,
+   "hp_pct_base_hp": 900
+  },
+  "expedition_reward": {
+   "gold": 15,
+   "five_cost_champions": 2,
+   "component_anvils": 1,
+   "masterwork_upgrades": 1,
+   "expected_delay_rounds": {
+    "2": 12,
+    "3": 11,
+    "4": 9
+   },
+   "completion_probability": {
+    "2": 0.85,
+    "3": 0.65,
+    "4": 0.4
+   },
+   "partial_sacrifice_rate": 0.5
   }
  },
  "tier_data": {
@@ -6654,7 +6693,7 @@
     "name_ko": "이거나 들어봐",
     "rarity": "gold",
     "meta_tier": "C",
-    "effect_ko": "아군 재즈 챔피언이 재즈 특성으로부터 체력 및 피해 증폭을 150% 더 얻습니다. 루시안과 갈리오를 획득합니다.",
+    "effect_ko": "아군 재즈 챔피언이 재즈 특성으로부터 체력 및 피해 증폭을 220% 더 얻습니다. 루시안과 갈리오를 획득합니다.",
     "methods": [
      "stat",
      "champion",
@@ -6665,13 +6704,13 @@
       "trait_active"
      ],
      "probability": 0.6,
-     "basis": "종류별 조건 확률표(추정 포함), 팝업에 (추정) 표시"
+     "basis": "특성 조건 확률표(추정), 팝업에 (추정) 표시"
     },
     "delay_turns": null,
     "random": false,
     "repeat": "none",
-    "calculable": "partial",
-    "formula": "재즈 특성효과×150% 스탯가치×추정계수+챔피언2명 가치"
+    "calculable": "estimate",
+    "formula": "재즈 특성당 체력·피해 증폭(2재즈 1%, 3재즈 1.5%)×예상 활성 특성 수×220% 추가분을 스탯 점수로 환산×재즈 챔피언 범위 0.75×특성 조건 확률 60%(추정)+루시안 2단계+갈리오 3단계"
    },
    {
     "calculable": "full",
@@ -7770,15 +7809,15 @@
    {
     "calculable": "estimate",
     "conditional": {
-     "basis": "종류별 조건 확률표(추정 포함), 팝업에 (추정) 표시",
-     "probability": 0.6,
      "types": [
       "quest_complete"
-     ]
+     ],
+     "probability": 0.85,
+     "basis": "2-1 선택 기준 완료 확률(추정), 스테이지별 확률은 config.expedition_reward, 팝업에 (추정) 표시"
     },
     "delay_turns": null,
     "effect_ko": "라운드가 시작될 때마다 대기석 가장 오른쪽에 있는 챔피언을 잃습니다. 이 방식으로 33골드 가치에 해당하는 챔피언을 잃으면 강력한 보상을 획득합니다. 즉시 3단계 챔피언 1명을 획득합니다.",
-    "formula": "3단계 챔피언 가치+(강력한 보상 기대값-잃은 챔피언 33골드)×추정계수",
+    "formula": "즉시 3단계 챔피언 3점+탐사 보상(15골드+5단계 챔피언 2명+조합 아이템 모루+걸작 업그레이드)에서 잃는 챔피언 33골드를 뺀 순보상에 완료 확률과 지연 할인 적용(추정)",
     "meta_tier": "B",
     "methods": [
      "champion",
@@ -8911,6 +8950,21 @@
   "takedowns_per_round": {
    "status": "추정",
    "basis": "라운드당 처치 관여 5~6회(사용자 실측 범위)의 중간값 5.5회. 팝업에 (추정) 표시"
+  },
+  "champion_costs": {
+   "status": "확인",
+   "basis": "루시안 2단계, 갈리오 3단계. 챔피언 가격은 단계와 같은 골드",
+   "source": "https://tftanalytics.com/ko/traits/jazz"
+  },
+  "jazz_trait_bonus": {
+   "status": "추정",
+   "basis": "재즈 특성은 활성 특성 하나당 체력·피해 증폭 2재즈 1%, 3재즈 1.5%(4재즈는 재즈 챔피언 50% 추가)이고, 이거나 들어봐는 19.2에서 추가 능력치 150%→220%로 바뀌었다. 220%는 피해 증폭 +220%가 아니라 특성 보너스의 배율이다. 예상 재즈 단계·활성 특성 수(2스 6개, 3스 7개, 4스 8개), 재즈 챔피언만 받는 범위 0.75, 체력% 환산 기준 체력 900, 특성 조건 확률 60%는 추정. 팝업에 (추정) 표시",
+   "source": "https://teamfighttactics.leagueoflegends.com/ko-kr/news/game-updates/teamfight-tactics-patch-19-2/"
+  },
+  "expedition_reward": {
+   "status": "추정",
+   "basis": "탐사 보상은 15골드+5단계 챔피언 2명+조합 아이템 모루+걸작 업그레이드(완성 아이템을 찬란한 아이템으로 업그레이드)다. 잃는 챔피언 33골드 가치는 보상에서 빼며, 아이템 가치는 선택 스테이지 기준값으로 환산한다(걸작은 찬란한 5점-완성 2점 차이). 예상 완료 라운드(2스 12, 3스 11, 4스 9), 완료 확률(85/65/40%), 실패 시 이미 잃은 가치 50%는 추정. 팝업에 (추정) 표시",
+   "source": "https://tftips.app/ko/tables/expedition"
   }
  }
 }
