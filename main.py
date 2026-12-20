@@ -83,6 +83,95 @@ def ocr_screen():
     return text, None
 
 
+class BadgeOverlay(tk.Toplevel):
+    """증강 카드 하단에 붙는 배지 표시 (투명 전체화면 캔버스).
+
+    카드 3장의 위치(화면 비율 기준) 아래에 둥근 배지를 그린다.
+    추천 카드는 금색 테두리, 이득은 초록·손해는 빨강으로 표시한다.
+    클릭은 게임으로 통과시키고, 후보가 없으면 숨긴다.
+    """
+
+    CARD_CENTERS = (0.275, 0.500, 0.725)  # 카드 중심 x (화면 너비 비율)
+    BADGE_TOP = 0.815                      # 배지 위쪽 y (화면 높이 비율)
+    TRANSPARENT = "#ff00ff"
+
+    def __init__(self, master):
+        super().__init__(master)
+        self.overrideredirect(True)
+        self.attributes("-topmost", True)
+        try:
+            self.attributes("-transparentcolor", self.TRANSPARENT)
+        except tk.TclError:
+            pass
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        self.geometry(f"{sw}x{sh}+0+0")
+        self.canvas = tk.Canvas(self, width=sw, height=sh,
+                                bg=self.TRANSPARENT, highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        self._click_through()
+        self.withdraw()
+
+    def _click_through(self):
+        """Windows에서 배지가 마우스 클릭을 가로채지 않게 한다."""
+        try:
+            import ctypes
+            hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
+            style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
+            ctypes.windll.user32.SetWindowLongW(
+                hwnd, -20, style | 0x80000 | 0x20)  # LAYERED | TRANSPARENT
+        except Exception:
+            pass
+
+    def _round_rect(self, x0, y0, x1, y1, r, **kw):
+        pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r,
+               x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1,
+               x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
+        return self.canvas.create_polygon(pts, smooth=True, **kw)
+
+    def show_candidates(self, candidates):
+        c = self.canvas
+        c.delete("all")
+        if not candidates:
+            self.withdraw()
+            return
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        bw = int(sw * 0.175)
+        bh = max(52, int(sh * 0.062))
+        top = int(sh * self.BADGE_TOP)
+        for i, cand in enumerate(candidates[:3]):
+            cx = int(sw * self.CARD_CENTERS[i])
+            x0, x1 = cx - bw // 2, cx + bw // 2
+            rec = bool(cand.get("recommended"))
+            # 그림자 + 본체 (추천은 금색 테두리, 아니면 남색 테두리)
+            self._round_rect(x0 + 3, top + 4, x1 + 3, top + bh + 4, 14,
+                             fill="#000000", outline="")
+            self._round_rect(x0, top, x1, top + bh, 14,
+                             fill="#101827",
+                             outline="#f2b84b" if rec else "#5b6b8c",
+                             width=3 if rec else 2)
+            name = cand.get("name") or "이름 미확인"
+            title = ("★추천 " if rec else "") + name
+            c.create_text(cx, top + bh * 0.30, text=title,
+                          fill="#ffd97a" if rec else "#ffffff",
+                          font=("", 12, "bold"))
+            if cand.get("value") is None:
+                sub = f"메타 {cand.get('meta_tier') or '미확인'} · 가치 미확인"
+                color = "#c9d4e8"
+            else:
+                diff = cand.get("diff_label", "")
+                color = "#4ade80" if str(diff).startswith("+") else "#f87171"
+                sub = (f"{diff} · 가치 {cand.get('value_tier', '?')} · "
+                       f"메타 {cand.get('meta_tier') or '미확인'}")
+            c.create_text(cx, top + bh * 0.70, text=sub, fill=color,
+                          font=("", 11, "bold"))
+        self.deiconify()
+        self.lift()
+
+    def hide(self):
+        self.canvas.delete("all")
+        self.withdraw()
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -105,6 +194,7 @@ class App(tk.Tk):
         self._scanning = False
         self._last_text = ""
         self._build()
+        self.badges = BadgeOverlay(self)
         self.refresh()
         self.after(300, self._tick)
         self.after(200, self._poll_queue)
@@ -181,6 +271,8 @@ class App(tk.Tk):
             self.geometry(f"{self.winfo_width()}x36+{x}+{y}")
             self.toggle_btn.config(text="펼치기 +")
             self._collapsed = True
+            if hasattr(self, "badges"):
+                self.badges.hide()
         else:
             for w, info in self._pack_infos:
                 info = {k: v for k, v in info.items() if k != "in"}
@@ -188,6 +280,8 @@ class App(tk.Tk):
             self.geometry(self._expanded_geometry)
             self.toggle_btn.config(text="접기 −")
             self._collapsed = False
+            if hasattr(self, "badges") and getattr(self, "_last_candidates", None):
+                self.badges.show_candidates(self._last_candidates)
 
     def _check_updates(self):
         """켤 때 패치 데이터와 새 버전을 확인한다 (실패하면 조용히 넘어감)."""
@@ -266,11 +360,16 @@ class App(tk.Tk):
         self.refresh()
 
         if not result["candidates"] and not result["items"]:
+            self.badges.hide()
             self.status.config(
                 text=f"{now} 후보·아이템을 못 찾음 (증강 선택/아이템 설명이 "
                      f"뜨면 자동 표시, 인식 정확도 미확인)")
             return
         self.status.config(text=f"{now} 자동 인식 완료 (정확도 미확인, 문구 확인 필요)")
+        # 카드 하단 배지 표시 (접힌 상태에서는 숨김)
+        self._last_candidates = result["candidates"]
+        if not self._collapsed:
+            self.badges.show_candidates(result["candidates"])
 
         lines = [f"[{result['stage']}스테이지 · "
                  f"{TIER_LABEL.get(result['tier'], result['tier'])}]"]
