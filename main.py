@@ -94,6 +94,9 @@ class App(tk.Tk):
         _w, _h = 300, 420
         _x = max(0, self.winfo_screenwidth() - _w - 16)
         self.geometry(f"{_w}x{_h}+{_x}+40")
+        # 사용자가 창 가장자리나 오른쪽 아래 손잡이를 끌어 크기를 조절할 수 있게 한다.
+        self.resizable(True, True)
+        self.minsize(240, 320)
         self.stage = tk.IntVar(value=2)
         self.tier = tk.StringVar(value="silver")
         self.auto = tk.BooleanVar(value=bool(cfg.get("auto_scan", True)))
@@ -154,6 +157,11 @@ class App(tk.Tk):
         ttk.Button(manual, text="판단", command=self.manual).pack(side="left")
         ttk.Label(self, text="패치 수치·티어는 patch_data.json 하나만 바꾸면 반영됨 · 자동 업데이트 켜짐",
                   foreground="gray").pack(anchor="w", padx=8)
+        ttk.Label(self, text="오른쪽 아래 모서리를 끌어 팝업 크기를 줄이거나 늘릴 수 있음",
+                  foreground="gray").pack(anchor="w", padx=8, pady=(0, 4))
+        # 오른쪽 아래 크기 조절 손잡이 (창 가장자리 드래그와 함께 사용 가능)
+        grip = ttk.Sizegrip(self)
+        grip.place(relx=1.0, rely=1.0, anchor="se")
 
     def _check_updates(self):
         """켤 때 패치 데이터와 새 버전을 확인한다 (실패하면 조용히 넘어감)."""
