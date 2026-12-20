@@ -40,9 +40,9 @@ UI_GOLD_BRIGHT = "#ffd166"  # 추천 표시
 UI_GREEN = "#4ade80"     # 이득
 UI_RED = "#f87171"       # 손해 (마이너스 표시)
 UI_FONT = "Malgun Gothic"
-POPUP_WIDTH = 252        # 작은 팝업 크기 고정 (키우지 않음)
-POPUP_HEIGHT = 338
-POPUP_COLLAPSED_HEIGHT = 36
+POPUP_WIDTH = 312        # 오른쪽 증강 카드를 가리지 않는 선에서 조금 키운 크기
+POPUP_HEIGHT = 408
+POPUP_COLLAPSED_HEIGHT = 40
 
 
 def _num(value):
@@ -350,8 +350,8 @@ class App(tk.Tk):
         self.attributes("-topmost", True)
         # 투명도를 조금 높여 게임에 거슬리지 않게 하되 글자는 읽히게 유지
         self.attributes("-alpha", 0.87)
-        # 팝업은 오른쪽 위에 최대한 작게 띄운다 (글자는 9pt로 읽히게 유지).
-        # 크기는 252x338로 고정하고 키우지 않는다.
+        # 팝업은 오른쪽 위에 띄우되, 오른쪽 증강 카드를 가리지 않는
+        # 선에서 312x408로 조금 키운다.
         _w, _h = POPUP_WIDTH, POPUP_HEIGHT
         _x = max(0, self.winfo_screenwidth() - _w - 16)
         self.geometry(f"{_w}x{_h}+{_x}+40")
@@ -389,15 +389,15 @@ class App(tk.Tk):
         except tk.TclError:
             pass
         style.configure(".", background=UI_BG, foreground=UI_TEXT,
-                        font=(UI_FONT, 9), bordercolor="#2a3a5c",
+                        font=(UI_FONT, 10), bordercolor="#2a3a5c",
                         focuscolor=UI_GOLD)
         style.configure("TFrame", background=UI_BG)
         style.configure("TLabel", background=UI_BG, foreground=UI_TEXT)
-        style.configure("Muted.TLabel", foreground=UI_MUTED, font=(UI_FONT, 8))
+        style.configure("Muted.TLabel", foreground=UI_MUTED, font=(UI_FONT, 9))
         style.configure("Title.TLabel", foreground=UI_TEXT,
-                        font=(UI_FONT, 10, "bold"))
+                        font=(UI_FONT, 11, "bold"))
         style.configure("Gold.TLabel", foreground=UI_GOLD_BRIGHT,
-                        font=(UI_FONT, 10, "bold"))
+                        font=(UI_FONT, 11, "bold"))
         style.configure("TRadiobutton", background=UI_BG, foreground=UI_TEXT,
                         indicatorcolor=UI_PANEL)
         style.map("TRadiobutton",
@@ -414,7 +414,7 @@ class App(tk.Tk):
         style.configure("TLabelframe", background=UI_BG,
                         bordercolor="#2a3a5c")
         style.configure("TLabelframe.Label", background=UI_BG,
-                        foreground=UI_MUTED, font=(UI_FONT, 8))
+                        foreground=UI_MUTED, font=(UI_FONT, 9))
         style.configure("TEntry", fieldbackground=UI_PANEL,
                         foreground=UI_TEXT, insertcolor=UI_TEXT,
                         bordercolor="#2a3a5c")
@@ -464,7 +464,7 @@ class App(tk.Tk):
         self.status.pack(anchor="w", padx=8, pady=1)
 
         self.result = tk.Text(self, height=8, wrap="word",
-                              font=(UI_FONT, 9), bg=UI_PANEL, fg=UI_TEXT,
+                              font=(UI_FONT, 10), bg=UI_PANEL, fg=UI_TEXT,
                               insertbackground=UI_TEXT, relief="flat",
                               highlightthickness=1,
                               highlightbackground="#2a3a5c",
@@ -472,13 +472,13 @@ class App(tk.Tk):
         # 결과 글자 색상: 추천 후보는 이름·점수·가치·메타 줄까지 전부 금색,
         # 그 외 후보의 이득 줄은 초록, 마이너스(손해) 줄은 빨강
         self.result.tag_configure("rec", foreground=UI_GOLD_BRIGHT,
-                                  font=(UI_FONT, 9, "bold"))
+                                  font=(UI_FONT, 10, "bold"))
         self.result.tag_configure("gain", foreground=UI_GREEN)
         self.result.tag_configure("loss", foreground=UI_RED)
         self.result.tag_configure("dim", foreground=UI_MUTED,
-                                  font=(UI_FONT, 9))
+                                  font=(UI_FONT, 10))
         self.result.tag_configure("calc", foreground="#f59e0b",
-                                  font=(UI_FONT, 9))
+                                  font=(UI_FONT, 10))
         self.result.pack(fill="both", expand=True, padx=6, pady=4)
 
         manual = ttk.LabelFrame(
