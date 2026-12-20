@@ -99,6 +99,21 @@ DEFAULT_CONFIG = {
     "takedowns_per_round": 5.5,
     "situational_value": {"single_holder_stat_conversion": 0.4,
                           "holder_takedown_share": 0.55},
+    # 초반 약함·후반 강함(v18, 전부 추정): 탈락 조건 골드는
+    # 수령 확률(버티기 비용 포함)×활용률, 레벨 조건은 레벨별
+    # 도달 확률×한계 가치로 할인한다. 버티기 비용을 별도로 또
+    # 빼면 이중 계산이라 확률에만 반영한다. 재빠른 더블 킬은
+    # 10+40x0.62x0.40=19.9점(범위 17.5~24.4, 가정)이다.
+    "temporal_value": {
+        "elimination_receipt_probability":
+            {"1": 0.75, "2": 0.62, "3": 0.52, "4": 0.44},
+        "elimination_utilization": 0.40,
+        "level_reach_probability":
+            {"5": 0.98, "6": 0.95, "7": 0.88, "8": 0.75,
+             "9": 0.55, "10": 0.35},
+        "level_marginal_value": 0.80,
+        "split_stage_discount": [1.0, 0.85, 0.70],
+    },
     "badge_top_y": 0.832,
     "badge_center_xs": [0.275, 0.5, 0.725],
     # 이름으로 지급되는 챔피언의 단계(상점가). 이거나 들어봐의
@@ -941,6 +956,27 @@ def _round_index(stage, round_num):
     if not stage:
         return 5
     return 4 + (stage - 2) * 7 + (round_num or 1)
+
+
+def temporal_value(cfg):
+    return cfg.get("temporal_value") or {}
+
+
+def elimination_gold_value(cfg, eliminated, amount):
+    """탈락 조건 골드 기대값(추정): 수령 확률×활용률."""
+    tv = temporal_value(cfg)
+    prob = (tv.get("elimination_receipt_probability") or {}).get(
+        str(eliminated), 0.5)
+    util = tv.get("elimination_utilization", 0.4)
+    return amount * prob * util, prob, util
+
+
+def level_reach_factor(cfg, level):
+    """레벨 도달 확률×한계 가치(추정)."""
+    tv = temporal_value(cfg)
+    prob = (tv.get("level_reach_probability") or {}).get(str(level), 0.7)
+    marginal = tv.get("level_marginal_value", 0.8)
+    return prob * marginal, prob, marginal
 
 
 def remaining_player_combats(cfg, stage, round_num=None, delay_turns=0):
@@ -2383,16 +2419,19 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             m_level = re.search(r"(\d+)\s*레벨에 도달하면", clause)
             m_elim = re.search(r"플레이어\s*(\d+)\s*명이 탈락하면", clause)
             if m_level and re.search(r"획득|얻|받", clause):
-                delay_factor = {2: 0.35, 3: 0.45, 4: 0.6}.get(stage, 0.45)
+                factor, prob, marginal = level_reach_factor(
+                    cfg, int(m_level.group(1)))
                 comps.append(_est_comp(
                     f"{m_level.group(1)}레벨 도달 {amount:g}골드",
-                    amount * 0.8 * delay_factor,
-                    "레벨 도달 확률·지연 할인 (추정)"))
+                    amount * factor,
+                    f"도달 확률 {prob:g}×한계 가치 {marginal:g} (추정)"))
                 continue
             if m_elim and re.search(r"획득|얻|받", clause):
+                value, prob, util = elimination_gold_value(
+                    cfg, int(m_elim.group(1)), amount)
                 comps.append(_est_comp(
-                    f"탈락 후 {amount:g}골드", amount * 0.3,
-                    "탈락 시점 지연 할인 (추정)"))
+                    f"탈락 후 {amount:g}골드", value,
+                    f"수령 확률 {prob:g}×활용률 {util:g} (추정)"))
                 continue
             tail30 = clause[m.end():m.end() + 30]
             if re.search(r"획득|얻|받|증가|떨어뜨립니다", tail30):
@@ -2447,11 +2486,12 @@ def parse_components(text, cfg, stage, tier, round_num=None):
         n = int(m.group(1))
         m_level = re.search(r"(\d+)\s*레벨에 도달하면", clause)
         if m_level:
-            delay_factor = {2: 0.35, 3: 0.45, 4: 0.6}.get(stage, 0.45)
+            factor, prob, marginal = level_reach_factor(
+                cfg, int(m_level.group(1)))
             comps.append(_est_comp(
                 f"{m_level.group(1)}레벨 도달 새로고침 {n}회",
-                reroll_value(cfg, n) * 0.8 * delay_factor,
-                "레벨 도달 확률·지연 할인, 한계 가치 (추정)"))
+                n * cfg["reroll_gold_each"] * factor,
+                f"도달 확률 {prob:g}×한계 가치 {marginal:g} (추정)"))
         else:
             comp = {"label": f"새로고침 {n}회",
                     "value": reroll_value(cfg, n)}
