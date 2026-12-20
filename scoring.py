@@ -31,12 +31,19 @@ DEFAULT_CONFIG = {
     # ---- 복합/조건부 효과 환산 (골드 환산, patch_data.json에서 수정 가능) ----
     # 상징은 완성템 환산(아이템 2점 x 스테이지 기준값)에 특성 프리미엄을 더한 추정
     "emblem_gold": 15,
-    "delayed_factor": 0.9,          # 나중에 받는 보상의 할인율
+    # 지연 보상(예: 전투 3회 후 상징)은 도착까지의 턴 수만큼 복리로 할인한다.
+    # 3턴 지연이면 (1-0.05)^3 = 0.857배. 즉시 받는 보상과 같은 값으로 치지 않는다.
+    "delayed_discount_per_turn": 0.05,
     "champion_gold_per_cost": 1,    # 1단계 챔피언 1명 = 상점가 1골드
-    # 조건부 반복 효과(예: 대기석 가득 시 경험치)가 터질 기회가 되는 횟수.
-    # 여기에 아래 예상 충족 확률을 곱해 조건 할인을 적용한다. 조건이 붙은
-    # 효과를 무조건 효과와 같은 값으로 치면 점수가 과대평가되기 때문이다.
-    "conditional_expected_triggers": {"2": 8, "3": 6, "4": 4},
+    # 조건부 반복 효과(예: 대기석 가득 시 턴마다 경험치)를 셀 남은 기회 턴 수.
+    # 증강을 고르는 전형적인 라운드(2-1/3-2/4-2) 기준이며, 실제 라운드가
+    # 그보다 늦으면 지난 턴만큼 기회가 줄어든다. 전부 추정치다.
+    "conditional_remaining_turns": {"2": 8, "3": 6, "4": 4},
+    "typical_augment_round": {"2": 1, "3": 2, "4": 2},
+    # 턴이 지날수록 조건을 계속 채우기 어려워지고(대기석 유지 등),
+    # 늦게 받는 경험치의 가치도 떨어지므로 턴마다 조금씩 낮춰 합산한다.
+    "conditional_probability_decay_per_turn": 0.97,
+    "conditional_value_decay_per_turn": 0.98,
     # 조건 할인: 조건부 효과의 원래 가치 x 예상 충족 확률.
     # 전부 추정치이며 patch_data.json에서 조정할 수 있다.
     "conditional_probability": {
@@ -318,20 +325,134 @@ def apply_condition_discount(comp, clause, cfg):
     return comp
 
 
+def detect_round(text):
+    """화면 글자에서 '2-1' 같은 표기를 찾아 (스테이지, 라운드)를 돌려준다."""
+    m = re.search(r"\b([234])\s*[-–]\s*([1-7])\b", text or "")
+    return (int(m.group(1)), int(m.group(2))) if m else (None, None)
+
+
+def effective_remaining_turns(cfg, stage, round_num=None):
+    """조건부 반복 효과가 터질 수 있는 남은 기회 턴 수.
+
+    전형적인 증강 라운드보다 늦게 고르면 지난 턴만큼 기회가 줄고,
+    일찍 고르면 그만큼 늘어난다.
+    """
+    table = cfg.get("conditional_remaining_turns") or \
+        cfg.get("conditional_expected_triggers") or {}
+    base = table.get(str(stage), 6)
+    typical = cfg.get("typical_augment_round", {}).get(str(stage))
+    if round_num and typical:
+        base = base - (round_num - typical)
+    return max(1, int(base))
+
+
+def parse_delay_turns(clause):
+    """'전투 3회 후'·'3턴 후'·'3라운드 후'에서 지연 턴 수를 읽는다."""
+    m = re.search(r"전투\s*(\d+)\s*회\s*후|(\d+)\s*(?:턴|라운드)\s*후",
+                  clause or "")
+    if not m:
+        return 0
+    return int(m.group(1) or m.group(2))
+
+
+def _arrival_label(stage, round_num, delay_turns):
+    if not stage or not round_num or not delay_turns:
+        return None
+    total = (round_num - 1) + delay_turns
+    return f"{stage + total // 7}-{total % 7 + 1}"
+
+
+def apply_delay_discount(comp, delay_turns, cfg, stage=None, round_num=None):
+    """지연 보상에 턴 수만큼 복리 할인을 적용한다.
+
+    원래 가치와 할인분을 남겨 '3턴 후 도착, 원래 15점 x 0.95^3 = 12.9점'
+    으로 보여줄 수 있게 한다.
+    """
+    if not delay_turns:
+        return comp
+    per_turn = cfg.get("delayed_discount_per_turn", 0.05)
+    factor = (1 - per_turn) ** delay_turns
+    gross = comp["value"]
+    value = round(gross * factor, 1)
+    comp = dict(comp)
+    comp["value"] = value
+    comp["gross_value"] = gross
+    comp["delay_turns"] = delay_turns
+    comp["delay_factor"] = round(factor, 3)
+    comp["discount_value"] = round(value - gross, 1)
+    arrival = _arrival_label(stage, round_num, delay_turns)
+    comp["arrival"] = arrival
+    when = f"{delay_turns}턴 후" + (f"({arrival}쯤)" if arrival else "")
+    note = f"지연 할인: {when} 도착해 그만큼 늦게 쓴다. " \
+           f"원래 {gross:g}점 x {1 - per_turn:g}^{delay_turns} " \
+           f"= {value:g}점 ({comp['discount_value']:g}점)."
+    comp["note"] = f"{comp['note']} {note}" if comp.get("note") else note
+    return comp
+
+
+def _maybe_delay(comp, clause, cfg, stage, round_num):
+    if comp.get("value", 0) <= 0:
+        return comp
+    return apply_delay_discount(comp, parse_delay_turns(clause), cfg,
+                                stage, round_num)
+
+
+def turn_based_conditional_xp(cfg, stage, round_num, xp, clause):
+    """턴마다 조건을 채워야 받는 경험치를 턴 단위로 합산한다.
+
+    남은 기회 턴마다 '경험치 x 그 턴의 충족 확률'을 더하되, 확률과
+    늦게 받는 경험치의 가치를 턴마다 조금씩 낮춘다. 조건을 못 채운
+    턴은 0이므로, 매 턴 받는다고 가정한 원래 가치보다 낮아진다.
+    """
+    turns = effective_remaining_turns(cfg, stage, round_num)
+    p0 = condition_probability(cfg, clause)
+    if p0 is None:
+        p0 = cfg.get("conditional_probability", {}).get("default", 0.7)
+    p_decay = cfg.get("conditional_probability_decay_per_turn", 0.97)
+    v_decay = cfg.get("conditional_value_decay_per_turn", 0.98)
+    xp_gold = cfg["xp_gold_each"]
+    gross = round(xp * turns * xp_gold, 1)
+    expected_triggers = sum(p0 * p_decay ** t for t in range(turns))
+    value = round(sum(xp * xp_gold * p0 * (p_decay * v_decay) ** t
+                      for t in range(turns)), 1)
+    bench = "가득" in (clause or "")
+    label = (f"대기석 가득 시 경험치 {xp:g}/턴" if bench
+             else f"조건 충족 시 경험치 {xp:g}/턴")
+    note = (f"턴 계산: 남은 기회 {turns}턴 동안 턴마다 경험치 {xp:g}, "
+            f"첫 턴 충족 확률 {p0 * 100:.0f}%가 턴마다 낮아져 "
+            f"예상 충족 {expected_triggers:.1f}회"
+            f"(경험치 약 {xp * expected_triggers:.1f}). "
+            f"늦게 받는 경험치 할인까지 적용해 {value:g}점 "
+            f"(매 턴 받는다고 치면 {gross:g}점, "
+            f"{round(value - gross, 1):g}점). 못 채운 턴은 0이다.")
+    return {
+        "label": f"{label} · 남은 기회 {turns}턴 · 조건 할인",
+        "value": value,
+        "gross_value": gross,
+        "conditional_probability": p0,
+        "discount_value": round(value - gross, 1),
+        "turn_based": True,
+        "remaining_turns": turns,
+        "per_turn_xp": xp,
+        "expected_triggers": round(expected_triggers, 1),
+        "note": note,
+    }
+
+
 def _clauses(t):
     return [c.strip() for c in re.split(r"[.。\n]", t) if c.strip()]
 
 
-def parse_components(text, cfg, stage, tier):
+def parse_components(text, cfg, stage, tier, round_num=None):
     """설명 전체를 골드 환산 구성요소 목록으로 쪼갠다.
 
     조건부·반복·손실·증강 획득처럼 한 줄 수치로 못 잡는 효과를
     빠뜨리지 않기 위한 것이다. 각 항목: {label, value, note?}
-    value는 골드 환산 점수다.
+    value는 골드 환산 점수다. round_num은 남은 기회 턴 수와
+    지연 보상 도착 시점을 계산하는 데 쓴다.
     """
     t = (text or "").replace(",", "")
     comps = []
-    triggers = cfg.get("conditional_expected_triggers", {}).get(str(stage), 6)
     stage_base = cfg["stage_base"][str(stage)]
 
     # 무작위/추가 증강 획득: 그 등급 증강의 평균값으로 환산
@@ -342,27 +463,32 @@ def parse_components(text, cfg, stage, tier):
             val = round(avg * cfg.get("random_augment_factor", 1.0), 1)
             clause = next((c for c in _clauses(t)
                            if word + " 증강" in c.replace("  ", " ")), t)
-            comps.append(apply_condition_discount(
+            comps.append(_maybe_delay(apply_condition_discount(
                 {"label": f"무작위 {word} 증강 획득(평균값)",
                  "value": val,
-                 "note": "실제로 뽑히는 증강에 따라 달라짐"}, clause, cfg))
+                 "note": "실제로 뽑히는 증강에 따라 달라짐"}, clause, cfg),
+                clause, cfg, stage, round_num))
             break
 
-    # 상징(엠블럼): 즉시 + 지연 지급 구분
+    # 상징(엠블럼): 즉시 받는 것과 N턴 후 받는 것을 구분한다.
+    # 지연분은 도착까지의 턴 수만큼 복리 할인한다(예: 3턴 후면 0.95^3).
     emblem_gold = cfg.get("emblem_gold", 15)
-    delayed = cfg.get("delayed_factor", 0.9)
     m = re.search(r"상징\s*(\d+)\s*개", t)
     if m:
         n = int(m.group(1))
         clause = next((c for c in _clauses(t) if "상징" in c), "")
         comps.append(apply_condition_discount(
-            {"label": f"무작위 상징 {n}개",
+            {"label": f"무작위 상징 {n}개(즉시)",
              "value": round(n * emblem_gold, 1)}, clause, cfg))
-        m2 = re.search(r"전투\s*\d+\s*회\s*후\s*(\d+)\s*개\s*더", t)
+        m2 = re.search(r"(?:전투\s*(\d+)\s*회|(\d+)\s*(?:턴|라운드))\s*후"
+                       r"[^.]{0,12}?(\d+)\s*개\s*더", t)
         if m2:
-            n2 = int(m2.group(1))
-            comps.append({"label": f"지연 상징 {n2}개(할인 적용)",
-                          "value": round(n2 * emblem_gold * delayed, 1)})
+            delay_turns = int(m2.group(1) or m2.group(2))
+            n2 = int(m2.group(3))
+            comps.append(apply_delay_discount(
+                {"label": f"{delay_turns}턴 후 상징 {n2}개 · 지연 할인",
+                 "value": round(n2 * emblem_gold, 1)},
+                delay_turns, cfg, stage, round_num))
 
     # 챔피언 지급: 단계 x 명수 = 상점가 환산
     for m in re.finditer(r"(\d+)\s*단계\s*챔피언\s*(\d+)\s*명", t):
@@ -370,10 +496,10 @@ def parse_components(text, cfg, stage, tier):
         clause = next((c for c in _clauses(t)
                        if f"{cost}단계" in c.replace(" ", "")
                        or "챔피언" in c and "획득" in c), "")
-        comps.append(apply_condition_discount(
+        comps.append(_maybe_delay(apply_condition_discount(
             {"label": f"{cost}단계 챔피언 {n}명",
              "value": cost * n * cfg.get("champion_gold_per_cost", 1)},
-            clause, cfg))
+            clause, cfg), clause, cfg, stage, round_num))
 
     # 골드 획득/손실 (증강 획득 문구의 등급 단어와 겹치지 않게 숫자+골드만)
     for clause in _clauses(t):
@@ -384,9 +510,9 @@ def parse_components(text, cfg, stage, tier):
                     {"label": f"{amount:g}골드 손실", "value": -amount},
                     clause, cfg))
             elif re.search(r"획득|얻|받|증가", clause):
-                comps.append(apply_condition_discount(
+                comps.append(_maybe_delay(apply_condition_discount(
                     {"label": f"{amount:g}골드 획득", "value": amount},
-                    clause, cfg))
+                    clause, cfg), clause, cfg, stage, round_num))
 
     # 경험치: 조건부 반복 vs 즉시
     for clause in _clauses(t):
@@ -396,14 +522,15 @@ def parse_components(text, cfg, stage, tier):
             continue
         xp = float(m.group(1))
         if any(w in clause for w in CONDITION_WORDS):
-            # 원래 가치(경험치 x 기회 횟수)에 예상 충족 확률을 곱해 할인한다.
-            comps.append(apply_condition_discount({
-                "label": f"조건 충족 시 경험치 {xp:g} (기회 {triggers}회)",
-                "value": round(xp * triggers * cfg["xp_gold_each"], 1)},
-                clause, cfg))
+            # 턴마다 조건을 채워야 받는 경험치는 남은 기회 턴 수와
+            # 턴별 충족 확률·가치 감소를 반영해 합산한다.
+            comps.append(turn_based_conditional_xp(
+                cfg, stage, round_num, xp, clause))
         else:
-            comps.append({"label": f"경험치 {xp:g}",
-                          "value": xp * cfg["xp_gold_each"]})
+            comps.append(_maybe_delay(
+                {"label": f"경험치 {xp:g}",
+                 "value": xp * cfg["xp_gold_each"]},
+                clause, cfg, stage, round_num))
 
     # 리롤/새로고침
     m = re.search(r"(?:리롤|새로고침)\s*(\d+)\s*회", t)
@@ -411,9 +538,10 @@ def parse_components(text, cfg, stage, tier):
         n = int(m.group(1))
         clause = next((c for c in _clauses(t)
                        if "리롤" in c or "새로고침" in c), "")
-        comps.append(apply_condition_discount(
+        comps.append(_maybe_delay(apply_condition_discount(
             {"label": f"새로고침 {n}회",
-             "value": n * cfg["reroll_gold_each"]}, clause, cfg))
+             "value": n * cfg["reroll_gold_each"]}, clause, cfg),
+            clause, cfg, stage, round_num))
 
     # 아이템 지급 (상징은 위에서 따로 셌으므로 제외)
     item_words = [("찬란한 아이템", "radiant"), ("유물 아이템", "artifact"),
@@ -425,9 +553,10 @@ def parse_components(text, cfg, stage, tier):
             n = int(m.group(1)) if m.group(1) else 1
             pts = cfg["item_points"][key]
             clause = next((c for c in _clauses(t) if word in c), "")
-            comps.append(apply_condition_discount(
+            comps.append(_maybe_delay(apply_condition_discount(
                 {"label": f"{word} {n}개",
-                 "value": round(n * pts * stage_base, 1)}, clause, cfg))
+                 "value": round(n * pts * stage_base, 1)}, clause, cfg),
+                clause, cfg, stage, round_num))
     return comps
 
 
@@ -441,14 +570,14 @@ def _is_composite(text, comps):
     return False
 
 
-def parse_offer(text, cfg=None, stage=2, tier="silver"):
+def parse_offer(text, cfg=None, stage=2, tier="silver", round_num=None):
     """증강/아이템 설명 문구에서 종류와 수치를 추정한다.
 
     반환: dict(kind, kwargs, raw) 또는 None. 추정이므로 확인 필요.
     조건부·복합 효과는 kind="composite"로 구성요소 breakdown을 함께 낸다.
     """
     cfg = cfg or load_config()
-    comps = parse_components(text, cfg, stage, tier)
+    comps = parse_components(text, cfg, stage, tier, round_num)
     if _is_composite(text, comps):
         return {"kind": "composite", "kwargs": {"components": comps},
                 "raw": text}
@@ -564,8 +693,7 @@ def meta_tier_of(tier_data, name, section="augments"):
 
 def detect_stage(text):
     """화면 글자에서 '2-1' 같은 라운드 표기를 찾아 스테이지를 추정한다."""
-    m = re.search(r"\b([234])\s*[-–]\s*[1-7]\b", text or "")
-    return int(m.group(1)) if m else None
+    return detect_round(text)[0]
 
 
 def find_named(text, tier_data, section):
@@ -601,7 +729,8 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
       items: [{name, meta_tier, points, kind}] 화면에서 찾은 아이템
     이름·수치를 못 읽은 후보는 value=None, 티어는 미확인(None)이다.
     """
-    stage = detect_stage(text) or stage
+    _det_stage, round_num = detect_round(text)
+    stage = _det_stage or stage
     # 머리글 등급 단어 > 카드 색상 > 입력값. 이름 등록부는 후보별로 최우선.
     header_tier = detect_tier(text)
     color_tier = tier_from_color_samples(color_samples)
@@ -633,7 +762,8 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
         if nm and len(_norm(line)) <= len(_norm(nm)) + 2:
             blocks.append({"name": nm, "lines": [line]})
         elif blocks and (
-                not parse_offer(" ".join(blocks[-1]["lines"]), cfg, stage, tier)
+                not parse_offer(" ".join(blocks[-1]["lines"]), cfg, stage, tier,
+                                round_num)
                 or any(k in line for k in
                        ("경험치", "잃", "가득", "종료", "전투", "개 더",
                         "추가로", "또한", "상징"))):
@@ -649,7 +779,7 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
         name = block["name"] or name_of(raw)
         # 카드 자체 등급: 이름 등록부 최우선 (설명 속 획득 등급과 분리)
         cand_tier = augment_rarity(name) or tier
-        offer = parse_offer(raw, cfg, stage, cand_tier)
+        offer = parse_offer(raw, cfg, stage, cand_tier, round_num)
         if not offer:
             continue
         r = evaluate_offer(cfg, stage, cand_tier, offer)
@@ -703,5 +833,5 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
     cand_tiers = [c.get("tier") for c in candidates if c.get("tier")]
     if cand_tiers:
         tier = max(set(cand_tiers), key=cand_tiers.count)
-    return {"stage": stage, "tier": tier,
+    return {"stage": stage, "round": round_num, "tier": tier,
             "candidates": candidates, "items": items}

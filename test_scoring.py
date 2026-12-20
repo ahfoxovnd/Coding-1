@@ -73,15 +73,37 @@ text4 = """2-1
 r4 = scoring.analyze_screen_text(cfg, td, text4, stage=2, tier="prismatic")
 assert r4["tier"] == "gold", r4  # 이름 등록부가 설명 속 프리즘·골드보다 우선
 c4 = {x["name"]: x for x in r4["candidates"]}
-assert c4["뻗어가는 뿌리"]["value"] == 28.5 and c4["뻗어가는 뿌리"]["diff"] == 13.5, c4
-# 챔피언 4명(4) + 조건부 경험치 원래 3 x 기회 8회(24)에
-# 대기석 가득 예상 충족 확률 60%를 곱한 14.4 = 18.4, 골드 기준 15보다 +3.4
-assert c4["어수선한 마음"]["value"] == 18.4 and c4["어수선한 마음"]["diff"] == 3.4, c4
+# 즉시 상징 15 + 3턴 후 상징 15 x 0.95^3 = 12.9 (지연 할인 -2.1) = 27.9
+assert c4["뻗어가는 뿌리"]["value"] == 27.9 and c4["뻗어가는 뿌리"]["diff"] == 12.9, c4
+_delayed = [b for b in c4["뻗어가는 뿌리"]["breakdown"]
+            if b.get("delay_turns")][0]
+assert _delayed["delay_turns"] == 3 and _delayed["arrival"] == "2-4", _delayed
+assert _delayed["gross_value"] == 15 and _delayed["value"] == 12.9, _delayed
+assert _delayed["discount_value"] == -2.1, _delayed
+# 챔피언 4명(4) + 턴제 조건부 경험치: 남은 기회 8턴, 턴마다 경험치 3,
+# 첫 턴 충족 확률 60%가 턴마다 0.97배로, 가치는 0.98배로 낮아져 12.1
+# (매 턴 받는다고 치면 24) = 16.1, 골드 기준 15보다 +1.1
+assert c4["어수선한 마음"]["value"] == 16.1 and c4["어수선한 마음"]["diff"] == 1.1, c4
 assert any("조건" in b["label"] for b in c4["어수선한 마음"]["breakdown"])
 _xp = [b for b in c4["어수선한 마음"]["breakdown"]
        if "conditional_probability" in b][0]
-assert _xp["gross_value"] == 24 and _xp["value"] == 14.4, _xp
-assert _xp["conditional_probability"] == 0.6 and _xp["discount_value"] == -9.6, _xp
+assert _xp["gross_value"] == 24 and _xp["value"] == 12.1, _xp
+assert _xp["conditional_probability"] == 0.6 and _xp["discount_value"] == -11.9, _xp
+assert _xp["turn_based"] and _xp["remaining_turns"] == 8, _xp
+assert _xp["per_turn_xp"] == 3 and _xp["expected_triggers"] == 4.3, _xp
+# 늦은 라운드에서 고르면 남은 기회 턴이 줄어 가치가 더 낮아진다
+assert scoring.effective_remaining_turns(cfg, 2, 1) == 8
+assert scoring.effective_remaining_turns(cfg, 2, 5) == 4
+assert scoring.effective_remaining_turns(cfg, 3, 2) == 6
+assert scoring.effective_remaining_turns(cfg, 4, 2) == 4
+_late = scoring.turn_based_conditional_xp(
+    cfg, 2, 5, 3, "대기석에 챔피언이 가득 찼다면 3의 경험치를 획득합니다")
+assert _late["remaining_turns"] == 4 and _late["value"] < _xp["value"], _late
+# 지연 턴 파싱과 도착 라운드
+assert scoring.parse_delay_turns("전투 3회 후 1개 더") == 3
+assert scoring.parse_delay_turns("3턴 후 획득") == 3
+assert scoring.parse_delay_turns("즉시 획득") == 0
+assert scoring.detect_round("2-1 선택") == (2, 1)
 # 조건 할인 계수: 조건 종류별 예상 충족 확률
 assert scoring.condition_probability(cfg, "대기석이 가득 찼다면") == 0.6
 assert scoring.condition_probability(cfg, "승리하면") == 0.5

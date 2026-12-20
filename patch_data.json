@@ -1,5 +1,5 @@
 {
- "data_version": 4,
+ "data_version": 5,
  "patch": "19.2",
  "config": {
   "patch": "19.2",
@@ -33,13 +33,7 @@
    "C": 0.7
   },
   "emblem_gold": 15,
-  "delayed_factor": 0.9,
   "champion_gold_per_cost": 1,
-  "conditional_expected_triggers": {
-   "2": 8,
-   "3": 6,
-   "4": 4
-  },
   "conditional_probability": {
    "default": 0.7,
    "timing": 0.85,
@@ -50,7 +44,20 @@
    "survive": 0.6,
    "streak": 0.5
   },
-  "random_augment_factor": 1.0
+  "random_augment_factor": 1.0,
+  "delayed_discount_per_turn": 0.05,
+  "conditional_remaining_turns": {
+   "2": 8,
+   "3": 6,
+   "4": 4
+  },
+  "typical_augment_round": {
+   "2": 1,
+   "3": 2,
+   "4": 2
+  },
+  "conditional_probability_decay_per_turn": 0.97,
+  "conditional_value_decay_per_turn": 0.98
  },
  "tier_data": {
   "augments": {
@@ -210,11 +217,11 @@
  },
  "augment_effects": {
   "뻗어가는 뿌리": {
-   "note": "무작위 상징 1개 즉시 + 전투 3회 후 1개 더. 상징 1개=15골드 환산(추정), 지연분 0.9 할인.",
+   "note": "무작위 상징 1개 즉시(15골드 환산, 추정) + 전투 3회 후 1개 더. 지연분은 3턴 늦게 도착하므로 턴마다 5%씩 복리 할인해 15 x 0.95^3 = 12.9점만 반영한다. 할인율은 delayed_discount_per_turn에서 조정할 수 있다.",
    "rarity": "gold"
   },
   "어수선한 마음": {
-   "note": "즉시 1단계 챔피언 4명(4골드 환산) + 플레이어 대상 전투 종료 시 대기석이 가득 차면 경험치 3. 조건부 경험치는 원래 가치(3 x 기회 8회 = 24점)에 예상 충족 확률 60%(bench_full)를 곱한 14.4점만 반영한다. 확률은 conditional_probability에서 조정할 수 있고, 못 채우면 0이다.",
+   "note": "즉시 1단계 챔피언 4명(4골드 환산) + 플레이어 대상 전투 종료 시 대기석이 가득 차면 그 턴에 경험치 3. 턴제 조건부라 남은 기회 8턴(2-1 기준) 동안 턴마다 충족 확률(첫 턴 60%, 턴마다 0.97배)과 늦게 받는 경험치 가치(턴마다 0.98배)를 낮춰 합산한 12.1점만 반영한다. 매 턴 받는다고 치면 24점이며, 못 채운 턴은 0이다. 계수는 conditional_remaining_turns·conditional_probability·conditional_probability_decay_per_turn·conditional_value_decay_per_turn에서 조정할 수 있다.",
    "rarity": "gold"
   },
   "무작위 상자 II": {
@@ -266,5 +273,6 @@
   "불멸의 영웅": "prismatic"
  },
  "rarity_note": "등급 판정 우선순위: 1) augment_rarities 이름 등록부 2) 카드 테두리·아이콘 색상 3) 머리글 등급 단어. 설명 속 '프리즘 증강 획득'·'8골드 손실'은 카드 자체 등급이 아니라 구성요소로만 계산한다.",
- "conditional_note": "조건이 붙은 효과는 원래 가치에 예상 충족 확률(config.conditional_probability)을 곱해 조건 할인을 적용한다. 대기석 가득 60%, 승리 50%, 패배·처치·살아남기 60%, 연승·연패 50%, 그 외 조건 70%, 종료 시·마다 같은 시점 조건 85%. 전부 추정치라 이 파일만 고치면 조정된다."
+ "conditional_note": "조건이 붙은 효과는 원래 가치에 예상 충족 확률(config.conditional_probability)을 곱해 조건 할인을 적용한다. 대기석 가득 60%, 승리 50%, 패배·처치·살아남기 60%, 연승·연패 50%, 그 외 조건 70%, 종료 시·마다 같은 시점 조건 85%. 턴마다 조건을 채워야 받는 경험치는 남은 기회 턴 수(conditional_remaining_turns, 전형적인 증강 라운드보다 늦게 고르면 지난 턴만큼 감소) 동안 턴별 확률 감소(0.97배)와 가치 감소(0.98배)를 반영해 합산한다. 전부 추정치라 이 파일만 고치면 조정된다.",
+ "delayed_note": "N턴 후 받는 보상은 도착까지 늦게 쓰므로 턴마다 delayed_discount_per_turn(기본 5%)씩 복리 할인한다. 예: 전투 3회 후 상징은 0.95^3=0.857배. 즉시 받는 보상과 같은 값으로 치지 않는다."
 }

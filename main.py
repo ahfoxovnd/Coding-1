@@ -402,7 +402,23 @@ class App(tk.Tk):
             for comp in c.get("breakdown", []):
                 sign = "+" if comp["value"] >= 0 else ""
                 lines.append(f"  · {comp['label']}: {sign}{comp['value']}점")
-                if "conditional_probability" in comp:
+                if comp.get("turn_based"):
+                    lines.append(
+                        f"    턴 계산: 남은 기회 {comp['remaining_turns']}턴, "
+                        f"턴마다 경험치 {comp['per_turn_xp']:g}, "
+                        f"예상 충족 {comp['expected_triggers']:g}회 "
+                        f"(매 턴 받는다고 치면 {comp['gross_value']:g}점, "
+                        f"{comp['discount_value']:g}점)")
+                elif comp.get("delay_turns"):
+                    arrival = comp.get("arrival")
+                    when = f"{comp['delay_turns']}턴 후" + \
+                        (f"({arrival}쯤)" if arrival else "")
+                    lines.append(
+                        f"    지연 할인: {when} 도착, 원래 "
+                        f"{comp['gross_value']:g}점 x "
+                        f"{comp['delay_factor']:g} = {comp['value']:g}점 "
+                        f"({comp['discount_value']:g}점)")
+                elif "conditional_probability" in comp:
                     lines.append(
                         f"    조건 할인: 원래 {comp['gross_value']:g}점 x "
                         f"예상 충족 확률 "
@@ -410,7 +426,7 @@ class App(tk.Tk):
                         f"{comp['value']:g}점 "
                         f"({comp['discount_value']:g}점)")
             for note in c.get("notes", []):
-                if note.startswith("조건 할인:"):
+                if note.startswith(("조건 할인:", "턴 계산:", "지연 할인:")):
                     continue  # 위 구성요소 줄에 이미 표시함
                 lines.append(f"  ※ {note}")
             lines.append(f"  인식 문구: {c['raw']}")
