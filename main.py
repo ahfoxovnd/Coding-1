@@ -36,11 +36,11 @@ def ocr_screen():
         import mss
         from PIL import Image
     except ImportError:
-        return None, "mss, Pillow 설치 필요: pip install -r requirements.txt"
+        return None, "mss, Pillow 설치 필요: pip install -r requirements.txt", []
     try:
         import pytesseract
     except ImportError:
-        return None, "pytesseract와 Tesseract OCR 프로그램 설치 필요"
+        return None, "pytesseract와 Tesseract OCR 프로그램 설치 필요", []
     # exe 옆에 동봉된 Tesseract 우선, 없으면 Windows 기본 설치 경로
     import os
     import sys
@@ -79,8 +79,20 @@ def ocr_screen():
     try:
         text = pytesseract.image_to_string(img, lang="kor+eng", config=config)
     except Exception as e:  # Tesseract 실행 파일 없음 등
-        return None, f"OCR 실패: {e}"
-    return text, None
+        return None, f"OCR 실패: {e}", []
+    # 카드 테두리·아이콘 색상 표본 (등급 판정 보조: 실버 회색/골드 노랑/프리즘 보라 등)
+    samples = []
+    try:
+        orig = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        for cx in (0.275, 0.500, 0.725):
+            for fx, fy in ((cx - 0.075, 0.32), (cx + 0.075, 0.32),
+                           (cx, 0.285), (cx - 0.06, 0.70), (cx + 0.06, 0.70)):
+                samples.append(orig.getpixel(
+                    (min(orig.width - 1, int(orig.width * fx)),
+                     min(orig.height - 1, int(orig.height * fy)))))
+    except Exception:
+        samples = []
+    return text, None, samples
 
 
 class BadgeOverlay(tk.Toplevel):
@@ -327,22 +339,22 @@ class App(tk.Tk):
         stage, tier = self.stage.get(), self.tier.get()
 
         def work():
-            text, err = ocr_screen()
-            self._queue.put((text, err, stage, tier))
+            text, err, samples = ocr_screen()
+            self._queue.put((text, err, stage, tier, samples))
 
         threading.Thread(target=work, daemon=True).start()
 
     def _poll_queue(self):
         try:
             while True:
-                text, err, stage, tier = self._queue.get_nowait()
+                text, err, stage, tier, samples = self._queue.get_nowait()
                 self._scanning = False
-                self._handle_scan(text, err, stage, tier)
+                self._handle_scan(text, err, stage, tier, samples)
         except queue.Empty:
             pass
         self.after(200, self._poll_queue)
 
-    def _handle_scan(self, text, err, stage, tier):
+    def _handle_scan(self, text, err, stage, tier, samples=None):
         now = time.strftime("%H:%M:%S")
         if err:
             self.status.config(text=f"{now} 인식 불가 — 수동 입력 사용")
@@ -351,7 +363,8 @@ class App(tk.Tk):
                 self.show([err, "수동 입력으로 판단하세요."])
             return
         result = scoring.analyze_screen_text(cfg, tier_data, text,
-                                             stage=stage, tier=tier)
+                                             stage=stage, tier=tier,
+                                             color_samples=samples)
         # 화면에서 스테이지·등급을 읽었으면 표시도 맞춘다
         if result["stage"] != self.stage.get():
             self.stage.set(result["stage"])
@@ -382,7 +395,7 @@ class App(tk.Tk):
                              f"가치 수치 미확인")
             else:
                 lines.append(
-                    f"후보 {i}{mark} {name} — 기준 {c['avg']}점보다 "
+                    f"후보 {i}{mark} {name} ({TIER_LABEL.get(c.get('tier'), '?')}) — 기준 {c['avg']}점보다 "
                     f"{c['diff_label']} (가치 {c['value']}점 = 평균의 "
                     f"{c['ratio']*100:.0f}%) · 가치 티어 {c['value_tier']} · "
                     f"메타 티어 {meta} · {c['verdict']}")

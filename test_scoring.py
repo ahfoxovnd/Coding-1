@@ -62,7 +62,7 @@ assert r3["candidates"] == [] and r3["items"] == []
 # 메타 티어 목록에 없는 이름은 미확인(None)
 assert scoring.meta_tier_of(td, "없는증강") is None
 
-# 조건부·복합 효과: 설명 전체를 구성요소로 쪼개 계산한다 (2-1 프리즘)
+# 조건부·복합 효과: 세 카드 모두 골드 등급, 기준 15점 (2-1)
 text4 = """2-1
 뻗어가는 뿌리
 무작위 상징 1개를 획득합니다. 전투 3회 후 1개 더 획득합니다.
@@ -71,14 +71,29 @@ text4 = """2-1
 무작위 상자 II
 무작위 프리즘 증강을 얻고 8골드를 잃습니다."""
 r4 = scoring.analyze_screen_text(cfg, td, text4, stage=2, tier="prismatic")
-assert r4["tier"] == "prismatic", r4  # 설명 속 '골드'에 속지 않음
+assert r4["tier"] == "gold", r4  # 이름 등록부가 설명 속 프리즘·골드보다 우선
 c4 = {x["name"]: x for x in r4["candidates"]}
-assert c4["뻗어가는 뿌리"]["value"] == 28.5 and c4["뻗어가는 뿌리"]["diff"] == 3.5, c4
-# 챔피언 4명(4) + 조건부 경험치 3 x 예상 8회(24) = 28, 기준 25보다 +3
-assert c4["어수선한 마음"]["value"] == 28 and c4["어수선한 마음"]["diff"] == 3, c4
+assert c4["뻗어가는 뿌리"]["value"] == 28.5 and c4["뻗어가는 뿌리"]["diff"] == 13.5, c4
+# 챔피언 4명(4) + 조건부 경험치 3 x 예상 8회(24) = 28, 골드 기준 15보다 +13
+assert c4["어수선한 마음"]["value"] == 28 and c4["어수선한 마음"]["diff"] == 13, c4
 assert any("조건" in b["label"] for b in c4["어수선한 마음"]["breakdown"])
-# 프리즘 증강 평균 25 - 8골드 = 17 (구성요소가 따로 보여야 함)
-assert c4["무작위 상자 II"]["value"] == 17 and c4["무작위 상자 II"]["diff"] == -8, c4
+# 카드 자체는 골드(기준 15), 획득 프리즘 평균 25 - 8골드 = 17, +2 이득
+assert c4["무작위 상자 II"]["tier"] == "gold" and c4["무작위 상자 II"]["avg"] == 15, c4
+assert c4["무작위 상자 II"]["value"] == 17 and c4["무작위 상자 II"]["diff"] == 2, c4
 assert [b["value"] for b in c4["무작위 상자 II"]["breakdown"]] == [25, -8]
 
 print("모든 테스트 통과")
+
+# 등급 구분: 이름 등록부·색상
+assert scoring.augment_rarity("무작위 상자 II") == "gold"
+assert scoring.augment_rarity("무작위 상자") == "silver"
+assert scoring.augment_rarity("프리즘 티켓") == "prismatic"
+assert scoring.augment_rarity("가지 뻗기") == "silver"
+assert scoring.classify_rgb(180, 180, 185) == "silver"
+assert scoring.classify_rgb(222, 173, 52) == "gold"
+assert scoring.classify_rgb(150, 80, 220) == "prismatic"
+assert scoring.tier_from_color_samples([(220,170,50),(200,160,60),(180,180,180)]) == "gold"
+# 실버/프리즘 기준값
+assert scoring.averages(cfg, 2, "silver")["money_gold"] == 10
+assert scoring.averages(cfg, 2, "gold")["money_gold"] == 15
+assert scoring.averages(cfg, 2, "prismatic")["money_gold"] == 25

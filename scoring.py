@@ -183,6 +183,54 @@ TIER_WORDS = {"실버": "silver", "골드": "gold", "프리즘": "prismatic",
               "silver": "silver", "gold": "gold", "prismatic": "prismatic"}
 
 
+def augment_rarity(name):
+    """이름 등록부(patch_data augment_rarities)로 카드 자체 등급을 찾는다.
+
+    무작위 상자 II처럼 골드 카드가 프리즘 증강을 주는 경우, 설명 속
+    '프리즘'은 획득 대상일 뿐 카드 등급이 아니므로 이름이 우선이다.
+    """
+    if not name:
+        return None
+    table = load_patch_data().get("augment_rarities", {})
+    target = _norm(name)
+    # 긴 이름 먼저: '무작위 상자 II'가 '무작위 상자'(실버)로 잡히지 않게
+    for key in sorted(table, key=len, reverse=True):
+        if _norm(key) == target:
+            return table[key]
+    return None
+
+
+def classify_rgb(r, g, b):
+    """카드 테두리·아이콘 색상 하나로 등급을 추정한다.
+
+    실버=채도 낮은 회색, 골드=노란빛(R·G 높고 B 낮음),
+    프리즘=보라·분홍·청록 등 채도 높은 색. 애매하면 None.
+    """
+    mx, mn = max(r, g, b), min(r, g, b)
+    if mx < 40:
+        return None
+    sat = (mx - mn) / mx
+    if sat < 0.18:
+        return "silver"
+    if r > 120 and g > 80 and b < r * 0.55 and r >= g:
+        return "gold"
+    if sat > 0.35:
+        return "prismatic"
+    return None
+
+
+def tier_from_color_samples(samples):
+    """여러 색상 표본의 다수결로 등급을 정한다 (표본: [(r,g,b),...])."""
+    votes = {}
+    for rgb in samples or []:
+        t = classify_rgb(*rgb[:3])
+        if t:
+            votes[t] = votes.get(t, 0) + 1
+    if not votes:
+        return None
+    return max(votes, key=votes.get)
+
+
 def detect_tier(text):
     """등급은 머리글에서만 읽는다.
 
@@ -445,7 +493,7 @@ def find_named(text, tier_data, section):
     return found
 
 
-def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver"):
+def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samples=None):
     """OCR 전체 글자를 후보 3개 + 아이템 목록으로 분석한다.
 
     반환 dict:
@@ -458,7 +506,10 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver"):
     이름·수치를 못 읽은 후보는 value=None, 티어는 미확인(None)이다.
     """
     stage = detect_stage(text) or stage
-    tier = detect_tier(text) or tier
+    # 머리글 등급 단어 > 카드 색상 > 입력값. 이름 등록부는 후보별로 최우선.
+    header_tier = detect_tier(text)
+    color_tier = tier_from_color_samples(color_samples)
+    tier = header_tier or color_tier or tier
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
     # 이름 목록: 메타 티어표 + patch_data의 augment_effects(조건부 증강 등)
     effects = load_patch_data().get("augment_effects", {})
@@ -499,13 +550,16 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver"):
     candidates = []
     for block in blocks:
         raw = " ".join(block["lines"])
-        offer = parse_offer(raw, cfg, stage, tier)
+        name = block["name"] or name_of(raw)
+        # 카드 자체 등급: 이름 등록부 최우선 (설명 속 획득 등급과 분리)
+        cand_tier = augment_rarity(name) or tier
+        offer = parse_offer(raw, cfg, stage, cand_tier)
         if not offer:
             continue
-        r = evaluate_offer(cfg, stage, tier, offer)
-        name = block["name"] or name_of(raw)
+        r = evaluate_offer(cfg, stage, cand_tier, offer)
         candidates.append({
             "name": name, "kind": offer["kind"], "raw": raw,
+            "tier": cand_tier,
             "value": r["value"], "avg": r["avg"], "diff": r["diff"],
             "diff_label": r["diff_label"], "ratio": r["ratio"],
             "value_tier": value_tier(cfg, r["ratio"]),
@@ -526,6 +580,7 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver"):
                 continue
             candidates.append({
                 "name": n, "kind": None, "raw": n, "value": None,
+                "tier": augment_rarity(n) or tier,
                 "avg": None, "diff": None, "diff_label": diff_label(None),
                 "ratio": None, "value_tier": None,
                 "verdict": "수치 미확인",
@@ -549,5 +604,8 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver"):
             "meta_tier": info.get("tier") if isinstance(info, dict) else info,
             "points": cfg["item_points"].get(kind),
         })
+    cand_tiers = [c.get("tier") for c in candidates if c.get("tier")]
+    if cand_tiers:
+        tier = max(set(cand_tiers), key=cand_tiers.count)
     return {"stage": stage, "tier": tier,
             "candidates": candidates, "items": items}
