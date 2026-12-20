@@ -136,12 +136,14 @@ def _discount_lines(breakdown):
                     f"성공 {d['desired_probability'] * 100:.1f}%")
             elif d["kind"] == "scope":
                 lines.append(
-                    f"전투 환산: 스탯 {_num(d['combat_points'])}점 × "
-                    f"{_num(d['combat_to_gold_ratio'])} × "
-                    f"범위 {_num(d['factor'])} = {_num(d['value'])}")
+                    f"범위 할인: 스탯 {_num(d['combat_points'])}점 × "
+                    f"{_num(d['factor'])} = {_num(d['value'])} "
+                    f"({_num(d['discount_value'])})")
             elif d["kind"] == "repeat_realization":
                 lines.append(
-                    f"처치 골드: 예상 관여 {_num(d['expected_takedowns'])}회"
+                    f"처치 골드: 남은 {_num(d.get('remaining_combats', 0))}판"
+                    f"×판당 {_num(d.get('takedowns_per_combat', 0))}회"
+                    f"={_num(d['expected_takedowns'])}회"
                     f"/{_num(d['takedowns_per_gold'])} × "
                     f"실현 {_num(d['factor'])} = {_num(d['value'])}")
         if not comp.get("discounts") and \
@@ -282,19 +284,17 @@ class BadgeOverlay(tk.Toplevel):
             rec = bool(cand.get("recommended"))
             # 배지에는 증강 이름 없이 점수와 티어만 표시한다.
             # 이름은 오른쪽 팝업에서 확인한다.
+            # 문구는 scoring.badge_text가 숫자 diff에서 직접 만든다.
+            # diff_label에 '점'을 또 붙이면 '+6.1점점'이 되기 때문이다.
+            sub = scoring.badge_text(cand)
             if cand.get("value") is None:
-                sub = f"메타 {cand.get('meta_tier') or '미확인'} · 가치 미확인"
                 color = "#c9d4e8"
             else:
                 # 배지에는 '이득/손해' 글자 없이 + 또는 - 부호만 표시한다.
-                diff = (str(cand.get("diff_label", ""))
-                        .replace(" 이득", "").replace(" 손해", ""))
-                color = UI_GREEN if diff.startswith("+") else UI_RED
-                sub = (f"{diff} · 가치 {cand.get('value_tier', '?')} · "
-                       f"메타 {cand.get('meta_tier') or '미확인'}")
+                color = (UI_GREEN if (cand.get("diff") or 0) > 0
+                         else UI_RED)
             if rec:
                 # ★추천만 금색이 아니라 점수·가치·메타까지 한 줄 전체를 금색으로
-                sub = "★추천 " + sub
                 color = UI_GOLD_BRIGHT
             # 테두리는 그대로 두고, 배경은 검은색에 투명도를 준다.
             # Tk 캔버스는 반투명 채우기를 직접 지원하지 않으므로

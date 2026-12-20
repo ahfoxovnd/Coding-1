@@ -28,16 +28,34 @@ c = r["candidates"]
 assert c[0]["value"] == 20 and c[0]["avg"] == 10 and c[0]["value_tier"] == "S"
 # 스테이지·등급 기준 평균 대비 이득/손해 점수
 assert c[0]["diff"] == 10 and c[0]["diff_label"] == "+10점 이득", c[0]
-# 후보 가치는 돈/전투/아이템 종류와 상관없이 골드 환산으로 통일한다.
-# 전투 20점 x 돈/전투 평균 10/12 = 16.7점, 조합 3개 x 스테이지 기준값 5 = 15점.
-assert c[1]["value"] == 16.7 and c[1]["avg"] == 10
-assert c[1]["diff"] == 6.7 and c[1]["diff_label"] == "+6.7점 이득", c[1]
+# 스탯 점수는 단위 변환으로 키우거나 줄이지 않고 그대로 센다.
+# 팀 전체 공격력 20% = 20점, 조합 3개 x 스테이지 기준값 5 = 15점.
+assert c[1]["value"] == 20 and c[1]["avg"] == 10
+assert c[1]["diff"] == 10 and c[1]["diff_label"] == "+10점 이득", c[1]
 assert c[2]["kind"] == "composite" and c[2]["value"] == 15 and c[2]["avg"] == 10
 assert c[2]["diff"] == 5 and c[2]["diff_label"] == "+5점 이득", c[2]
 # 손해·동일·미확인 표시
 assert scoring.diff_label(-3) == "-3점 손해"
 assert scoring.diff_label(0) == "0점 (기준과 같음)"
 assert scoring.diff_label(None) == "기준 대비 미확인"
+# 하단 배지: '점'은 한 번만. '+6.1점점' 중복 금지
+assert scoring.badge_diff_label(6.1) == "+6.1점"
+assert scoring.badge_diff_label(-3) == "-3점"
+assert scoring.badge_text({"value": 36.1, "diff": 6.1, "value_tier": "A",
+                           "meta_tier": "A", "recommended": False}) == \
+    "+6.1점 · 가치 A · 메타 A"
+assert "점점" not in scoring.badge_text(
+    {"value": 37.6, "diff": 7.6, "value_tier": "A", "meta_tier": "A",
+     "recommended": True})
+# 조건부 효과는 원래 가치가 아니라 충족 확률을 곱한 기대값으로 센다
+assert scoring.condition_probability(cfg, "45% 확률로 1골드를 획득") == 0.45
+assert scoring.condition_probability(cfg, "동전을 던져 앞면이 나오면 6골드") == 0.5
+assert scoring.condition_probability(cfg, "체력이 50% 이하이면 공격 속도 20%") == \
+    cfg["conditional_probability"]["threshold"]
+assert scoring.condition_probability(cfg, "대기석에 챔피언이 없다면 3의 경험치") == \
+    cfg["conditional_probability"]["bench_empty"]
+assert scoring.condition_probability(cfg, "치명타 확률 15%를 얻습니다") is None
+assert scoring.condition_probability(cfg, "8골드를 획득합니다") is None
 # 스테이지가 오르면 같은 돈 증강도 기준이 올라 이득이 줄어든다
 assert scoring.score_money(cfg, 2, "silver", gold=20)["diff"] == 10
 assert scoring.score_money(cfg, 4, "silver", gold=20)["diff"] == 0
@@ -49,13 +67,12 @@ assert names == ["찬란한 쇼진의 창", "쇼진의 창"], names
 assert r["items"][0]["points"] == 5 and r["items"][0]["meta_tier"] == "S"
 assert r["items"][1]["points"] == 2
 
-# 이름만 찾은 경우: 가치 미확인, 메타 티어 표시
+# 이름만 찾은 경우: 전체 증강 데이터의 등록 효과로 계산하고 메타 티어 표시
 r2 = scoring.analyze_screen_text(cfg, td, "3-2 골드\n계산된 패배\n금빛 운명")
 assert r2["stage"] == 3 and r2["tier"] == "gold"
 assert {x["name"]: x["meta_tier"] for x in r2["candidates"]} == {
     "계산된 패배": "S", "금빛 운명": "C"}
-assert all(x["value"] is None for x in r2["candidates"])
-assert all(x["diff"] is None for x in r2["candidates"])
+assert all(x["calculation"] for x in r2["candidates"])
 
 # 아무것도 못 찾은 경우
 r3 = scoring.analyze_screen_text(cfg, td, "전투 중")
@@ -134,9 +151,9 @@ assert scoring.condition_probability(cfg, "즉시 획득합니다") is None
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n승리하면 10골드를 획득합니다.")
 assert _r["candidates"][0]["value"] == 5, _r
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n승리하면 팀 전체 공격력 20% 증가")
-assert _r["candidates"][0]["value"] == 8.4, _r  # 16.7 x 50%
+assert _r["candidates"][0]["value"] == 10, _r  # 스탯 20점 x 승리 확률 50%
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n팀 전체 공격력 20% 증가")
-assert _r["candidates"][0]["value"] == 16.7, _r
+assert _r["candidates"][0]["value"] == 20, _r
 # 지연 골드는 앞의 전투 횟수를 골드로 오인하지 않고, 시점 조건과
 # 지연 할인을 이중으로 곱하지 않는다. 10 x 0.95^3 = 8.6.
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n전투 3회 후 10골드를 획득합니다.")
@@ -205,30 +222,35 @@ assert scoring.bench_item_transform_factor(
     cfg, 4, item_count=1, round_num=2,
     pool="special_component")[:3] == (0.9, 0.875, 0.2)
 
-# 이 몸 등장: 스탯 30점은 전투 점수라서 30 x 0.7 = 21로 계산하면 안 된다.
-# 30 x 돈/전투 평균 30/18 = 50, 챔피언 1명 제한 0.7 적용 = 35.
-# 처치 골드는 예상 관여 15회 / 5 x 실현 계수 0.85 = 2.6. 합계 37.6.
+# 이 몸 등장: 스탯은 피해 증폭 15 + 공격 속도 15 = 30점이다.
+# 단위 변환으로 키우지 않고, 한 명만 받으므로 30 x 0.7 = 21점으로
+# 내려간다. 처치 골드는 2명 떨어지는 평균 라운드 5-2까지
+# 4-2부터 7판 x 판당 관여 5회 = 예상 관여 35회,
+# 5회마다 1골드 = 7골드 x 실현 0.85 = 6.0. 합계 27, 기준보다 -3.
 _body = c5["이 몸 등장"]
-assert _body["value"] == 37.6 and _body["diff"] == 7.6, _body
-assert _body["value_tier"] == "A" and _body["meta_tier"] == "A", _body
-assert _body["recommended"], _body
+assert _body["value"] == 27 and _body["diff"] == -3, _body
+assert _body["value_tier"] == "B" and _body["meta_tier"] == "A", _body
+assert _pandora["recommended"], _pandora
 _body_stat, _body_gold = _body["breakdown"]
 assert _body_stat["combat_points"] == 30, _body_stat
-assert _body_stat["gross_value"] == 50 and _body_stat["value"] == 35, _body_stat
+assert _body_stat["gross_value"] == 30 and _body_stat["value"] == 21, _body_stat
 assert _body_stat["scope_factor"] == 0.7, _body_stat
 assert "conditional_probability" not in _body_stat, _body_stat
-assert _body_gold["value"] == 2.6 and _body_gold["gross_value"] == 3, _body_gold
+assert _body_gold["value"] == 6 and _body_gold["gross_value"] == 7, _body_gold
+assert _body_gold["remaining_combats"] == 7, _body_gold
+assert _body_gold["takedowns_per_combat"] == 5, _body_gold
+assert _body_gold["expected_takedowns"] == 35, _body_gold
 
 # U.R.F: 뒤집개 20 x 덱 적합 0.52 = 10.4.
-# 스탯은 공속 20 + 마나 재생 3x8 = 전투 44점,
-# 44 x 30/18 = 73.3, 보유자 제한 0.35 적용 = 25.7. 합계 36.1.
+# 스탯은 공속 20 + 마나 재생 3x8 = 44점, 변환 없이 보유자 제한
+# 0.35 적용 = 15.4. 합계 25.8, 기준보다 -4.2.
 _urf = c5["U.R.F"]
-assert _urf["value"] == 36.1 and _urf["diff"] == 6.1, _urf
-assert _urf["value_tier"] == "A" and _urf["meta_tier"] == "A", _urf
+assert _urf["value"] == 25.8 and _urf["diff"] == -4.2, _urf
+assert _urf["value_tier"] == "C" and _urf["meta_tier"] == "A", _urf
 _urf_item, _urf_stat = _urf["breakdown"]
 assert _urf_item["value"] == 10.4, _urf_item
 assert _urf_stat["combat_points"] == 44, _urf_stat
-assert _urf_stat["gross_value"] == 73.3 and _urf_stat["value"] == 25.7, _urf_stat
+assert _urf_stat["gross_value"] == 44 and _urf_stat["value"] == 15.4, _urf_stat
 assert _urf_stat["scope_factor"] == 0.35, _urf_stat
 
 print("모든 테스트 통과")
@@ -248,3 +270,24 @@ assert scoring.tier_from_color_samples([(220,170,50),(200,160,60),(180,180,180)]
 assert scoring.averages(cfg, 2, "silver")["money_gold"] == 10
 assert scoring.averages(cfg, 2, "gold")["money_gold"] == 15
 assert scoring.averages(cfg, 2, "prismatic")["money_gold"] == 25
+
+# 전체 증강 계산 방식 데이터(patch_data augment_calculations)
+_entries = scoring.augment_calculation_entries()
+assert len(_entries) == 365, len(_entries)
+from collections import Counter as _Counter
+assert _Counter(e["rarity"] for e in _entries) == {
+    "prismatic": 122, "gold": 144, "silver": 99}
+for _e in _entries:
+    assert _e["methods"] and _e["formula"], _e
+    if _e["conditional"]["types"] != ["none"]:
+        assert _e["conditional"]["probability"] is not None, _e
+        assert 0 < _e["conditional"]["probability"] <= 1, _e
+assert scoring.augment_calculation_of("무작위 상자", stage=4)["variant_stage"] == 4
+assert scoring.augment_calculation_of("무작위 상자 II", stage=3)["variant_stage"] == 3
+# 이름만 읽혀도 등록 효과로 계산한다
+_name_only = scoring.analyze_screen_text(cfg, td, "4-2\n이 몸 등장",
+                                         stage=4, tier="gold")
+assert _name_only["candidates"][0]["name"] == "이 몸 등장", _name_only
+assert _name_only["candidates"][0]["value"] is not None, _name_only
+assert _name_only["candidates"][0]["calculation"]["methods"], _name_only
+print("전체 증강 데이터 테스트 통과")

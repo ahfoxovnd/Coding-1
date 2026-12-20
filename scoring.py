@@ -48,19 +48,25 @@ DEFAULT_CONFIG = {
     "emblem_unfit_value_factor": 0.2,
     # 상징을 직접 고를 수 있으면 덱에 맞는 것을 고르므로 할인이 거의 없다.
     "emblem_choice_fit_probability": 0.95,
-    # 전투 스탯 점수는 필드 전체 기준이다. 한 명/특정 아이템 보유자에게만
-    # 붙으면 같은 점수라도 실제 가치가 낮아 범위 계수를 곱한다.
-    # 전투 점수 -> 골드 환산은 같은 등급의 돈 평균/전투 평균 비율을 쓴다.
-    # 예: 4-2 골드 스탯 30점 x (30/18) x 1명 제한 0.7 = 35.0점.
-    # 30 x 0.7 = 21로 바로 계산하면 단위가 섞인 오류다.
+    # 전투 스탯 점수는 그 자체가 점수다. 단위 변환으로 점수를 키우지 않는다.
+    # 예: 피해 증폭 15% + 공격 속도 15% = 30점. 한 명만 받으면 범위
+    # 계수 0.7을 곱해 21점으로 내려간다. 30 x (30/18)처럼 돈/전투
+    # 평균 비율을 곱해 35점으로 올리는 계산은 쓰지 않는다.
     "combat_scope_factor": {
         "team": 1.0,
         "single_champion": 0.7,
         "spatula_pan_holders": 0.35,
     },
-    # 처치 관여 반복 골드는 예상 관여 횟수를 이미 반영하므로, 조건 확률을
-    # 또 곱하지 않고 늦게 들어오는 만큼만 실현 계수를 곱한다.
-    "expected_takedowns_remaining": {"2": 25, "3": 20, "4": 15},
+    # 처치 관여 반복 골드: 2명 정도 떨어지는 평균 라운드까지만 센다.
+    # 실측(세트18 랭크 110,328판, TFTSense): 8위 탈락 중앙값 라운드
+    # 26(5-1), 7위 27(5-2). 즉 2명이 떨어지는 시점은 평균 5-2다.
+    # 4-2부터 5-2까지 플레이어 전투는 4-2~4-6(5판)+5-1·5-2(2판)
+    # = 7판. 판당 관여 5회(사용자 지적 5~6회의 낮은 쪽)면 예상
+    # 관여 35회다. 2-1부터는 20판, 3-2부터는 13판.
+    # 실현 계수 0.85는 챔피언이 못 나가는 판·일찍 죽는 판과 늦게
+    # 들어오는 골드의 할인이다. 세트19 실측은 미확인, 추정치다.
+    "remaining_combats": {"2": 20, "3": 13, "4": 7},
+    "takedowns_per_combat": 5,
     "repeat_gold_realization_factor": 0.85,
     # 판도라식 대기석 변환은 아이템을 새로 주는 게 아니라 이미 가진
     # 아이템을 무작위로 바꾸는 선택권이다. 확률은 임의의 %를 쓰지 않고
@@ -100,11 +106,21 @@ DEFAULT_CONFIG = {
         "default": 0.7,     # 그 외 조건(한다면/경우 등)
         "timing": 0.85,     # 종료 시/마다 같은 시점 조건만 있는 경우
         "bench_full": 0.6,  # 대기석 가득 (자리·기회비용이 듦)
+        "bench_empty": 0.6,  # 대기석 비움 (자리·기회비용이 듦)
         "win": 0.5,         # 승리 시
         "loss": 0.6,        # 패배 시
         "kill": 0.6,        # 처치 시
         "survive": 0.6,     # 살아남으면
         "streak": 0.5,      # 연승/연패 유지 시
+        "threshold": 0.6,   # 체력/골드/레벨 등 기준값 이상·이하
+        "holding": 0.7,     # 특정 아이템/챔피언 보유·장착 시
+        "no_item": 0.6,     # 아이템이 없는 챔피언에게만
+        "trait": 0.65,      # 특성 활성화·단계 도달 시
+        "level": 0.7,       # 특정 레벨 도달 시 (늦게 닿을수록 할인 필요)
+        "purchase": 0.7,    # 구매·업그레이드 시
+        "death": 0.6,       # 아군/적 사망 시
+        "quest": 0.5,       # 퀘스트 완료 시
+        "positioning": 0.8,  # 배치 조건 (플레이어가 맞출 수 있음)
     },
     "random_augment_factor": 1.0,   # 무작위 증강 = 그 등급 평균값 x 이 계수
     "auto_scan": True,
@@ -183,6 +199,38 @@ def diff_label(diff):
     if d < 0:
         return f"{d}점 손해"
     return "0점 (기준과 같음)"
+
+
+def badge_diff_label(diff):
+    """하단 배지용 부호 표시. '점'은 여기서 한 번만 붙인다.
+
+    배지 문구를 diff_label 문자열에 '점'을 또 붙여 만들면
+    '+6.1점점'처럼 중복되므로, 숫자 diff에서 직접 만든다.
+    """
+    if diff is None:
+        return "기준 대비 미확인"
+    d = _round1(float(diff))
+    if d == int(d):
+        d = int(d)
+    if d > 0:
+        return f"+{d}점"
+    return f"{d}점"
+
+
+def badge_text(cand):
+    """카드 하단 배지 한 줄. 이름 없이 부호·가치 티어·메타만."""
+    if cand.get("value") is None:
+        text = (f"메타 {cand.get('meta_tier') or '미확인'} · 가치 미확인")
+    else:
+        text = (f"{badge_diff_label(cand.get('diff'))} · "
+                f"가치 {cand.get('value_tier', '?')} · "
+                f"메타 {cand.get('meta_tier') or '미확인'}")
+    if cand.get("recommended"):
+        text = "★추천 " + text
+    # 어떤 경로로 들어와도 '점점' 중복은 표시하지 않는다.
+    while "점점" in text:
+        text = text.replace("점점", "점")
+    return text
 
 
 def _result(kind, value, avg):
@@ -267,7 +315,40 @@ def augment_rarity(name):
     for key in sorted(table, key=len, reverse=True):
         if _norm(key) == target:
             return table[key]
-    return None
+    entry = augment_calculation_of(name)
+    return entry.get("rarity") if entry else None
+
+
+def augment_calculation_entries():
+    """patch_data의 전체 증강 계산 방식 데이터 목록."""
+    data = load_patch_data().get("augment_calculations", {})
+    if isinstance(data, dict):
+        entries = data.get("entries", [])
+    elif isinstance(data, list):
+        entries = data
+    else:
+        entries = []
+    return [e for e in entries if isinstance(e, dict) and e.get("name_ko")]
+
+
+def augment_calculation_of(name, stage=None):
+    """이름으로 증강 계산 방식 데이터를 찾는다.
+
+    같은 이름이 스테이지별 변형으로 여러 개면(예: 무작위 상자)
+    variant_stage가 현재 스테이지와 맞는 항목을 우선한다.
+    """
+    if not name:
+        return None
+    target = _norm(name)
+    matches = [e for e in augment_calculation_entries()
+               if _norm(e["name_ko"]) == target]
+    if not matches:
+        return None
+    if stage is not None:
+        for e in matches:
+            if e.get("variant_stage") == stage:
+                return e
+    return matches[0]
 
 
 def classify_rgb(r, g, b):
@@ -322,29 +403,57 @@ def extract_numbers(text):
 
 CONDITION_WORDS = ("다면", "경우", "가득", "종료 시", "종료시", "마다",
                    "전투 후", "전투후", "승리", "패배", "처치", "살아남",
-                   "연승", "연패")
+                   "연승", "연패", "없다면", "없으면", "이상", "이하",
+                   "활성화", "도달하면", "구매하면", "사망하면", "죽으면")
 
 # 시점만 정해진 조건(종료 시/마다)은 거의 매번 오므로 할인 폭이 작다.
 _TIMING_WORDS = ("종료 시", "종료시", "마다", "전투 후", "전투후")
+# 조건이 달린 효과는 원래 가치에 예상 충족 확률을 곱한 기대값으로만
+# 센다. 종류별 확률은 config.conditional_probability에서 조정한다.
 _CONDITION_KINDS = (
-    ("bench_full", ("가득",)),
+    ("bench_full", ("가득 찼", "가득 차", "가득찬", "가득 찬")),
+    ("bench_empty", ("대기석에 챔피언이 없다", "대기석이 비", "대기석에 아이템이 없")),
     ("streak", ("연승", "연패")),
     ("win", ("승리",)),
     ("loss", ("패배",)),
     ("kill", ("처치",)),
-    ("survive", ("살아남",)),
+    ("death", ("사망하면", "죽으면", "사망할 때", "죽을 때")),
+    ("survive", ("살아남", "생존하면", "생존할 때")),
+    ("no_item", ("아이템이 없는", "아이템을 장착하지 않은", "아이템이 없으면")),
+    ("holding", ("보유하면", "보유한 경우", "장착하면", "착용하면",
+                 "장착한 경우", "보유 중이면")),
+    ("trait", ("활성화하면", "활성화된 경우", "특성이 활성화", "단계에 도달")),
+    ("level", ("레벨에 도달", "레벨업하면", "레벨 업하면", "레벨에 오르면")),
+    ("purchase", ("구매하면", "구매할 때", "업그레이드하면", "새로고침하면",
+                  "새로고침할 때")),
+    ("quest", ("퀘스트를 완료", "퀘스트 완료", "달성하면", "모으면")),
+    ("threshold", ("이상", "이하", "미만", "초과", "넘으면", "아래로 떨어지면",
+                   "떨어지면")),
+    ("positioning", ("정확히", "고립된", "짝지어")),
 )
 
 
 def condition_probability(cfg, clause):
-    """문구에 붙은 조건의 예상 충족 확률을 돌려준다. 조건이 없으면 None."""
+    """문구에 붙은 조건의 예상 충족 확률을 돌려준다. 조건이 없으면 None.
+
+    조건부 효과는 원래 가치가 아니라 원래 가치 x 충족 확률인
+    기대값으로 센다. 효과에 확률이 명시돼 있으면 그 값을 쓴다.
+    """
     clause = clause or ""
     probs = cfg.get("conditional_probability",
                     DEFAULT_CONFIG["conditional_probability"])
+    # '45% 확률로 1골드'처럼 명시된 확률. '치명타 확률 15%를 얻습니다'
+    # 같은 스탯 표기와 구분하기 위해 '확률로' 형태만 잡는다.
+    m = re.search(r"(\d+(?:\.\d+)?)\s*%\s*확률로", clause)
+    if m:
+        return min(1.0, float(m.group(1)) / 100)
+    if "동전을 던져" in clause or "동전 던지기" in clause:
+        return 0.5
     for kind, words in _CONDITION_KINDS:
         if any(w in clause for w in words):
             return probs.get(kind, probs.get("default", 0.7))
-    if any(w in clause for w in ("다면", "경우", "하면", "때마다")):
+    if any(w in clause for w in ("다면", "경우", "하면", "되면", "없으면",
+                                 "있으면", "일 때", "될 때", "때마다")):
         return probs.get("default", 0.7)
     # '전투 3회 후' 같은 지연은 지연 할인으로 따로 계산한다.
     # 여기서 시점 조건 85%를 또 곱하면 이중 할인이다.
@@ -654,13 +763,12 @@ def _clauses(t):
 
 
 def combat_points_to_gold(cfg, stage, tier, combat_points):
-    """전투 점수를 골드 환산으로 바꾼다.
+    """전투 점수는 변환 없이 그대로 점수로 쓴다.
 
-    같은 등급에서 전투 평균점과 돈 평균 골드가 같은 평균 증강 가치이므로
-    환산 비율은 돈 평균 / 전투 평균이다. 예: 4-2 골드 30/18=1.667.
+    돈/전투 평균 비율을 곱하면 스탯 30점이 50점으로 부풀어, 한 명만
+    받는 제한을 곱해도 원래 점수보다 커지는 오류가 생긴다.
     """
-    avg = averages(cfg, stage, tier)
-    return combat_points * avg["money_gold"] / avg["combat_points"]
+    return combat_points
 
 
 def _stat_kwargs(text):
@@ -716,30 +824,25 @@ def _stat_component(text, cfg, stage, tier, round_num):
     factors = cfg.get("combat_scope_factor",
                       DEFAULT_CONFIG["combat_scope_factor"])
     scope_factor = factors.get(scope, 1.0)
-    converted = _round1(combat_points_to_gold(cfg, stage, tier, points))
-    value = _round1(converted * scope_factor)
-    avg = averages(cfg, stage, tier)
-    ratio = avg["money_gold"] / avg["combat_points"]
+    # 스탯 점수는 변환으로 키우지 않는다. 범위 제한이면 내려가기만 한다.
+    value = _round1(points * scope_factor)
     comp = {
         "label": label,
         "value": value,
-        "gross_value": converted,
-        "discount_value": _round1(value - converted),
+        "gross_value": points,
+        "discount_value": _round1(value - points),
         "combat_points": points,
-        "combat_to_gold_ratio": round(ratio, 3),
         "scope": scope,
         "scope_factor": scope_factor,
-        "note": (f"전투 환산: 스탯 {points:g}점 x 돈/전투 평균 "
-                 f"{avg['money_gold']:g}/{avg['combat_points']:g} "
-                 f"= {converted:g}점, 범위 계수 {scope_factor:g} 적용 "
+        "note": (f"스탯 {points:g}점, 범위 계수 {scope_factor:g} 적용 "
                  f"= {value:g}점."),
     }
     if scope_factor < 1:
         comp["discounts"] = [{
-            "kind": "scope", "before": converted, "value": value,
+            "kind": "scope", "before": points, "value": value,
             "factor": scope_factor,
-            "discount_value": _round1(value - converted),
-            "combat_points": points, "combat_to_gold_ratio": round(ratio, 3),
+            "discount_value": _round1(value - points),
+            "combat_points": points,
             "scope": scope,
         }]
         comp["label"] = f"{label} · 범위 할인 {scope_factor * 100:.0f}%"
@@ -752,27 +855,36 @@ def _stat_component(text, cfg, stage, tier, round_num):
 
 
 def _repeat_takedown_gold_component(text, cfg, stage, round_num):
-    """'처치 관여 N회마다 M골드'를 남은 예상 관여 횟수로 계산한다."""
+    """'처치 관여 N회마다 M골드'를 남은 전투 수 x 판당 관여로 계산한다.
+
+    예: 4-2는 2명 떨어지는 평균 라운드 5-2까지 7판 x 판당 관여
+    5회 = 예상 관여 35회. 5회마다 1골드면 7골드, 실현 계수 0.85
+    적용 6.0점.
+    """
     m = re.search(r"처치\s*관여\s*(\d+(?:\.\d+)?)\s*회마다\s*"
                   r"(\d+(?:\.\d+)?)\s*골드", text or "")
     if not m:
         return None
     per, gold = float(m.group(1)), float(m.group(2))
-    table = cfg.get("expected_takedowns_remaining",
-                    DEFAULT_CONFIG["expected_takedowns_remaining"])
-    expected = table.get(str(stage), 15) if isinstance(table, dict) else table
+    table = cfg.get("remaining_combats",
+                    DEFAULT_CONFIG["remaining_combats"])
+    combats = table.get(str(stage), 10) if isinstance(table, dict) else table
     typical = cfg.get("typical_augment_round", {}).get(str(stage))
-    if round_num and typical:
-        expected = max(per, expected - (round_num - typical) * 2)
+    if round_num and typical and round_num > typical:
+        combats = max(1, combats - (round_num - typical))
+    per_combat = cfg.get("takedowns_per_combat",
+                         DEFAULT_CONFIG["takedowns_per_combat"])
+    expected = combats * per_combat
     gross = _round1(expected / per * gold)
     factor = cfg.get("repeat_gold_realization_factor", 0.85)
-    # 3 x 0.85 = 2.55는 화면 표시 기준 2.6으로 올린다.
     value = _round1(gross * factor)
     return {
         "label": "처치 골드",
         "value": value,
         "gross_value": gross,
         "discount_value": _round1(value - gross),
+        "remaining_combats": combats,
+        "takedowns_per_combat": per_combat,
         "expected_takedowns": expected,
         "takedowns_per_gold": per,
         "gold_per_trigger": gold,
@@ -780,10 +892,13 @@ def _repeat_takedown_gold_component(text, cfg, stage, round_num):
         "discounts": [{
             "kind": "repeat_realization", "before": gross, "value": value,
             "factor": factor, "discount_value": _round1(value - gross),
+            "remaining_combats": combats,
+            "takedowns_per_combat": per_combat,
             "expected_takedowns": expected, "takedowns_per_gold": per,
         }],
-        "note": (f"처치 골드: 예상 관여 {expected:g}회 / {per:g}회 x "
-                 f"{gold:g}골드 = {gross:g}점, 늦게 들어오는 만큼 "
+        "note": (f"처치 골드: 남은 전투 {combats:g}판 x 판당 관여 "
+                 f"{per_combat:g}회 = 예상 관여 {expected:g}회, "
+                 f"{per:g}회마다 {gold:g}골드 = {gross:g}점, "
                  f"실현 계수 {factor:g} 적용 = {value:g}점."),
     }
 
@@ -833,10 +948,12 @@ def parse_components(text, cfg, stage, tier, round_num=None):
         # '전투 3회 후 상징 1개'처럼 첫 상징 자체가 지연 보상이면
         # 즉시분으로 세지 않는다.
         if first_delay and not re.search(r"즉시[^.]{0,12}상징|상징[^.]{0,12}즉시", clause):
-            comps.append(apply_delay_discount(apply_emblem_deck_fit(
-                {"label": f"{first_delay}턴 후 {kind_label} {n}개",
-                 "value": _round1(n * emblem_gold)},
-                cfg, stage, choice),
+            comps.append(apply_delay_discount(apply_condition_discount(
+                apply_emblem_deck_fit(
+                    {"label": f"{first_delay}턴 후 {kind_label} {n}개",
+                     "value": _round1(n * emblem_gold)},
+                    cfg, stage, choice),
+                clause, cfg),
                 first_delay, cfg, stage, round_num))
         else:
             comps.append(apply_condition_discount(apply_emblem_deck_fit(
@@ -848,10 +965,12 @@ def parse_components(text, cfg, stage, tier, round_num=None):
         if m2:
             delay_turns = int(m2.group(1) or m2.group(2))
             n2 = int(m2.group(3))
-            comps.append(apply_delay_discount(apply_emblem_deck_fit(
-                {"label": f"{delay_turns}턴 후 {kind_label} {n2}개",
-                 "value": _round1(n2 * emblem_gold)},
-                cfg, stage, choice),
+            comps.append(apply_delay_discount(apply_condition_discount(
+                apply_emblem_deck_fit(
+                    {"label": f"{delay_turns}턴 후 {kind_label} {n2}개",
+                     "value": _round1(n2 * emblem_gold)},
+                    cfg, stage, choice),
+                clause, cfg),
                 delay_turns, cfg, stage, round_num))
 
     # 챔피언 지급: 단계 x 명수 = 상점가 환산
@@ -1174,10 +1293,12 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
     color_tier = tier_from_color_samples(color_samples)
     tier = header_tier or color_tier or tier
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
-    # 이름 목록: 메타 티어표 + patch_data의 augment_effects(조건부 증강 등)
+    # 이름 목록: 메타 티어표 + patch_data의 augment_effects +
+    # 전체 증강 계산 방식 데이터(augment_calculations)의 이름 전부
     effects = load_patch_data().get("augment_effects", {})
-    known = list(tier_data.get("augments", {})) + \
-        [n for n in effects if n not in tier_data.get("augments", {})]
+    calc_names = [e["name_ko"] for e in augment_calculation_entries()]
+    known = list(dict.fromkeys(
+        list(tier_data.get("augments", {})) + list(effects) + calc_names))
     aug_names = find_named(text, {"augments": {n: None for n in known}},
                            "augments")
 
@@ -1218,7 +1339,13 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
         name = block["name"] or name_of(raw)
         # 카드 자체 등급: 이름 등록부 최우선 (설명 속 획득 등급과 분리)
         cand_tier = augment_rarity(name) or tier
+        calc = augment_calculation_of(name, stage) if name else None
         offer = parse_offer(raw, cfg, stage, cand_tier, round_num)
+        if not offer and calc and calc.get("effect_ko"):
+            # 설명을 못 읽어도 이름만 알면 등록된 효과 문구로 계산한다.
+            # 조건부 효과는 parse_components가 충족 확률을 곱한다.
+            offer = parse_offer(calc["effect_ko"], cfg, stage, cand_tier,
+                                round_num)
         if not offer:
             continue
         r = evaluate_offer(cfg, stage, cand_tier, offer)
@@ -1229,30 +1356,71 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             "diff_label": r["diff_label"], "ratio": r["ratio"],
             "value_tier": value_tier(cfg, r["ratio"]),
             "verdict": verdict(r["ratio"]),
-            "meta_tier": meta_tier_of(tier_data, name) if name else None,
+            "meta_tier": (meta_tier_of(tier_data, name) if name else None)
+                         or (calc.get("meta_tier") if calc else None),
             "breakdown": r.get("breakdown", []),
             "notes": r.get("notes", []),
+            "calculation": ({k: calc.get(k) for k in
+                             ("methods", "conditional", "delay_turns",
+                              "random", "repeat", "calculable", "formula")}
+                            if calc else None),
             "recommended": False,
         })
         if len(candidates) >= 3:
             break
 
-    # 수치 문구를 못 읽었지만 이름만 찾은 증강도 후보로 보여준다
+    # 수치 문구를 못 읽었지만 이름만 찾은 증강도 후보로 보여준다.
+    # 전체 증강 이름이 등록돼 있어 설명 속 단어가 이름으로 오탐될 수
+    # 있으므로, 이름만 있는 줄로 나타난 경우에만 후보로 삼는다.
     if len(candidates) < 3:
         shown = {_norm(c["name"]) for c in candidates if c["name"]}
+        name_lines = {_norm(name_of(ln)) for ln in lines
+                      if name_of(ln) and
+                      len(_norm(ln)) <= len(_norm(name_of(ln))) + 2}
         for n in aug_names:
-            if _norm(n) in shown:
+            if _norm(n) in shown or _norm(n) not in name_lines:
                 continue
-            candidates.append({
-                "name": n, "kind": None, "raw": n, "value": None,
-                "tier": augment_rarity(n) or tier,
-                "avg": None, "diff": None, "diff_label": diff_label(None),
-                "ratio": None, "value_tier": None,
-                "verdict": "수치 미확인",
-                "meta_tier": meta_tier_of(tier_data, n),
-                "breakdown": [], "notes": [],
-                "recommended": False,
-            })
+            cand_tier = augment_rarity(n) or tier
+            calc = augment_calculation_of(n, stage)
+            offer = (parse_offer(calc["effect_ko"], cfg, stage, cand_tier,
+                                 round_num)
+                     if calc and calc.get("effect_ko") else None)
+            if offer:
+                r = evaluate_offer(cfg, stage, cand_tier, offer)
+                candidates.append({
+                    "name": n, "kind": offer["kind"], "raw": n,
+                    "tier": cand_tier,
+                    "value": r["value"], "avg": r["avg"], "diff": r["diff"],
+                    "diff_label": r["diff_label"], "ratio": r["ratio"],
+                    "value_tier": value_tier(cfg, r["ratio"]),
+                    "verdict": verdict(r["ratio"]),
+                    "meta_tier": meta_tier_of(tier_data, n)
+                                 or (calc.get("meta_tier") if calc else None),
+                    "breakdown": r.get("breakdown", []),
+                    "notes": r.get("notes", []),
+                    "calculation": {k: calc.get(k) for k in
+                                    ("methods", "conditional", "delay_turns",
+                                     "random", "repeat", "calculable",
+                                     "formula")},
+                    "recommended": False,
+                })
+            else:
+                candidates.append({
+                    "name": n, "kind": None, "raw": n, "value": None,
+                    "tier": cand_tier,
+                    "avg": None, "diff": None,
+                    "diff_label": diff_label(None),
+                    "ratio": None, "value_tier": None,
+                    "verdict": "수치 미확인",
+                    "meta_tier": meta_tier_of(tier_data, n)
+                                 or (calc.get("meta_tier") if calc else None),
+                    "breakdown": [], "notes": [],
+                    "calculation": ({k: calc.get(k) for k in
+                                     ("methods", "conditional", "delay_turns",
+                                      "random", "repeat", "calculable",
+                                      "formula")} if calc else None),
+                    "recommended": False,
+                })
             if len(candidates) >= 3:
                 break
 
