@@ -38,8 +38,11 @@ UI_MUTED = "#9fb0cc"     # 흐린 글자
 UI_GOLD = "#c8aa6e"      # 골드 강조선
 UI_GOLD_BRIGHT = "#ffd166"  # 추천 표시
 UI_GREEN = "#4ade80"     # 이득
-UI_RED = "#f87171"       # 손해
+UI_RED = "#f87171"       # 손해 (마이너스 표시)
 UI_FONT = "Malgun Gothic"
+POPUP_WIDTH = 252        # 작은 팝업 크기 고정 (키우지 않음)
+POPUP_HEIGHT = 338
+POPUP_COLLAPSED_HEIGHT = 36
 
 
 def _num(value):
@@ -291,6 +294,7 @@ class BadgeOverlay(tk.Toplevel):
                 color = "#c9d4e8"
             else:
                 # 배지에는 '이득/손해' 글자 없이 + 또는 - 부호만 표시한다.
+                # 마이너스(손해)는 빨간색으로 표시한다.
                 color = (UI_GREEN if (cand.get("diff") or 0) > 0
                          else UI_RED)
             if rec:
@@ -346,10 +350,14 @@ class App(tk.Tk):
         self.attributes("-topmost", True)
         # 투명도를 조금 높여 게임에 거슬리지 않게 하되 글자는 읽히게 유지
         self.attributes("-alpha", 0.87)
-        # 팝업은 오른쪽 위에 최대한 작게 띄운다 (글자는 9pt로 읽히게 유지)
-        _w, _h = 252, 338
+        # 팝업은 오른쪽 위에 최대한 작게 띄운다 (글자는 9pt로 읽히게 유지).
+        # 크기는 252x338로 고정하고 키우지 않는다.
+        _w, _h = POPUP_WIDTH, POPUP_HEIGHT
         _x = max(0, self.winfo_screenwidth() - _w - 16)
         self.geometry(f"{_w}x{_h}+{_x}+40")
+        self.minsize(_w, POPUP_COLLAPSED_HEIGHT)
+        self.maxsize(_w, _h)
+        self.resizable(False, False)
         self._collapsed = False
         self._expanded_geometry = f"{_w}x{_h}+{_x}+40"
         self._pack_infos = []
@@ -462,7 +470,7 @@ class App(tk.Tk):
                               highlightbackground="#2a3a5c",
                               highlightcolor=UI_GOLD, padx=6, pady=4)
         # 결과 글자 색상: 추천 후보는 이름·점수·가치·메타 줄까지 전부 금색,
-        # 그 외 후보의 이득 줄은 초록, 손해 줄은 빨강
+        # 그 외 후보의 이득 줄은 초록, 마이너스(손해) 줄은 빨강
         self.result.tag_configure("rec", foreground=UI_GOLD_BRIGHT,
                                   font=(UI_FONT, 9, "bold"))
         self.result.tag_configure("gain", foreground=UI_GREEN)
@@ -499,7 +507,8 @@ class App(tk.Tk):
                 w.pack_forget()
             x = self.winfo_x()
             y = self.winfo_y()
-            self.geometry(f"{self.winfo_width()}x36+{x}+{y}")
+            self.geometry(
+                f"{POPUP_WIDTH}x{POPUP_COLLAPSED_HEIGHT}+{x}+{y}")
             self.toggle_btn.config(text="펼치기 +")
             self._collapsed = True
             # 팝업을 접어도 카드 하단 배지는 계속 보이게 둔다.
