@@ -29,6 +29,18 @@ KIND_LABEL = {"money": "돈", "item": "아이템", "combat": "전투",
               "spatula": "뒤집개/프라이팬", "artifact": "유물",
               "radiant": "찬란한 아이템"}
 
+# ---- 디자인 색상 (TFT 카드 느낌의 다크 네이비 + 골드) ----
+# 계산식·수치는 건드리지 않고 겉모습만 꾸미는 값들이다.
+UI_BG = "#0b1220"        # 팝업 바탕
+UI_PANEL = "#111a2e"     # 안쪽 패널
+UI_TEXT = "#e8eefc"      # 기본 글자
+UI_MUTED = "#9fb0cc"     # 흐린 글자
+UI_GOLD = "#c8aa6e"      # 골드 강조선
+UI_GOLD_BRIGHT = "#ffd166"  # 추천 표시
+UI_GREEN = "#4ade80"     # 이득
+UI_RED = "#f87171"       # 손해
+UI_FONT = "Malgun Gothic"
+
 
 def ocr_screen():
     """화면 중앙 영역 캡처 + OCR. 패키지가 없으면 안내 문자열 반환."""
@@ -164,29 +176,39 @@ class BadgeOverlay(tk.Toplevel):
                 # 배지에는 '이득/손해' 글자 없이 + 또는 - 부호만 표시한다.
                 diff = (str(cand.get("diff_label", ""))
                         .replace(" 이득", "").replace(" 손해", ""))
-                color = "#4ade80" if diff.startswith("+") else "#f87171"
+                color = UI_GREEN if diff.startswith("+") else UI_RED
                 sub = (f"{diff} · 가치 {cand.get('value_tier', '?')} · "
                        f"메타 {cand.get('meta_tier') or '미확인'}")
             if rec:
                 sub = "★추천 " + sub
-                color = "#ffd166"
+                color = UI_GOLD_BRIGHT
             # 테두리는 그대로 두고, 배경은 검은색에 투명도를 준다.
             # Tk 캔버스는 반투명 채우기를 직접 지원하지 않으므로
             # stipple 점무늬(gray50, 약 50%)로 칠해 뒤 화면이 비쳐 보이게 한다.
             bw = int(sw * 0.175)  # 카드 너비에 맞추고 배지끼리 겹치지 않게
             x0, x1 = cx - bw // 2, cx + bw // 2
             y0, y1 = top, top + bh
-            border = "#ffd166" if rec else "#8ea2c9"
-            self._rounded_rect(x0, y0, x1, y1, max(8, bh // 3),
+            border = UI_GOLD_BRIGHT if rec else "#8ea2c9"
+            radius = max(8, bh // 3)
+            # 그림자: 살짝 아래로 비껴 그린 옅은 점무늬로 배지가 떠 보이게
+            self._rounded_rect(x0, y0 + 3, x1, y1 + 3, radius,
+                               fill="#000000", stipple="gray25", outline="")
+            # 테두리는 그대로 두고, 배경은 검은색에 투명도를 준다.
+            self._rounded_rect(x0, y0, x1, y1, radius,
                                fill="#000000", stipple="gray50",
                                outline=border, width=3 if rec else 2)
+            # 안쪽 얇은 선을 한 겹 더 둘러 카드 테두리처럼 보이게 한다.
+            self._rounded_rect(x0 + 3, y0 + 3, x1 - 3, y1 - 3,
+                               max(6, radius - 3), fill="",
+                               outline=UI_GOLD if rec else "#3d4f73",
+                               width=1)
             # 글자는 겹쳐 그리지 않고 한 번만 그린다. 배지 너비를
             # 넘으면 글자 크기를 줄여 안에 들어가게 한다.
             font_size = max(12, int(sh * 0.0155))
             while font_size > 10:
                 item = c.create_text(cx, top + bh * 0.52, text=sub,
                                      fill=color,
-                                     font=("", font_size, "bold"))
+                                     font=(UI_FONT, font_size, "bold"))
                 box = c.bbox(item)
                 if box and box[2] - box[0] <= bw - 16:
                     break
@@ -194,7 +216,7 @@ class BadgeOverlay(tk.Toplevel):
                 font_size -= 1
             else:
                 c.create_text(cx, top + bh * 0.52, text=sub, fill=color,
-                              font=("", font_size, "bold"))
+                              font=(UI_FONT, font_size, "bold"))
         self.deiconify()
         self.lift()
 
@@ -224,6 +246,8 @@ class App(tk.Tk):
         self._queue = queue.Queue()
         self._scanning = False
         self._last_text = ""
+        self.configure(bg=UI_BG)
+        self._apply_theme()
         self._build()
         self.badges = BadgeOverlay(self)
         # 평상시에는 머리글만 남기고 접어 둔다. 증강 선택 화면에서
@@ -235,17 +259,58 @@ class App(tk.Tk):
         self.after(200, self._poll_queue)
         threading.Thread(target=self._check_updates, daemon=True).start()
 
+    def _apply_theme(self):
+        """팝업을 TFT 카드 느낌의 다크 네이비 + 골드 테마로 꾸민다."""
+        style = ttk.Style(self)
+        try:
+            style.theme_use("clam")  # 색상 지정이 잘 먹히는 기본 테마
+        except tk.TclError:
+            pass
+        style.configure(".", background=UI_BG, foreground=UI_TEXT,
+                        font=(UI_FONT, 9), bordercolor="#2a3a5c",
+                        focuscolor=UI_GOLD)
+        style.configure("TFrame", background=UI_BG)
+        style.configure("TLabel", background=UI_BG, foreground=UI_TEXT)
+        style.configure("Muted.TLabel", foreground=UI_MUTED, font=(UI_FONT, 8))
+        style.configure("Title.TLabel", foreground=UI_TEXT,
+                        font=(UI_FONT, 11, "bold"))
+        style.configure("Gold.TLabel", foreground=UI_GOLD_BRIGHT,
+                        font=(UI_FONT, 11, "bold"))
+        style.configure("TRadiobutton", background=UI_BG, foreground=UI_TEXT,
+                        indicatorcolor=UI_PANEL)
+        style.map("TRadiobutton",
+                  background=[("active", UI_PANEL)],
+                  foreground=[("selected", UI_GOLD_BRIGHT)])
+        style.configure("TCheckbutton", background=UI_BG, foreground=UI_TEXT,
+                        indicatorcolor=UI_PANEL)
+        style.map("TCheckbutton", background=[("active", UI_PANEL)])
+        style.configure("TButton", background=UI_PANEL, foreground=UI_TEXT,
+                        bordercolor=UI_GOLD, padding=(6, 2))
+        style.map("TButton",
+                  background=[("active", "#1b2a4a"), ("pressed", "#24365e")],
+                  foreground=[("active", UI_GOLD_BRIGHT)])
+        style.configure("TLabelframe", background=UI_BG,
+                        bordercolor="#2a3a5c")
+        style.configure("TLabelframe.Label", background=UI_BG,
+                        foreground=UI_MUTED, font=(UI_FONT, 8))
+        style.configure("TEntry", fieldbackground=UI_PANEL,
+                        foreground=UI_TEXT, insertcolor=UI_TEXT,
+                        bordercolor="#2a3a5c")
+        style.configure("Gold.TSeparator", background=UI_GOLD)
+
     def _build(self):
         # 접기/펼치기 머리글: 접으면 이 줄만 남겨 팝업을 최소화해 둔다.
         # 접기/펼치기 버튼은 머리글 오른쪽 끝에 둔다.
-        header = ttk.Frame(self, padding=(8, 4, 4, 4))
+        header = ttk.Frame(self, padding=(10, 6, 6, 4))
         header.pack(fill="x")
         header.columnconfigure(0, weight=1)
-        ttk.Label(header, text="TFT 증강 가치",
-                  font=("", 10, "bold")).grid(row=0, column=0, sticky="w")
+        ttk.Label(header, text="◆ TFT 증강 가치",
+                  style="Title.TLabel").grid(row=0, column=0, sticky="w")
         self.toggle_btn = ttk.Button(header, text="접기 −", width=8,
                                      command=self.toggle_collapse)
         self.toggle_btn.grid(row=0, column=1, sticky="e")
+        # 머리글 아래 골드 구분선 (접힌 상태에서도 그대로 남는다)
+        ttk.Separator(self, style="Gold.TSeparator").pack(fill="x", padx=10)
 
         top = ttk.Frame(self, padding=8)
         top.pack(fill="x")
@@ -264,7 +329,7 @@ class App(tk.Tk):
         for label, value in TIERS:
             ttk.Radiobutton(row2, text=label, value=value, variable=self.tier,
                             command=self.refresh).pack(side="left")
-        self.avg_label = ttk.Label(top, font=("", 12, "bold"))
+        self.avg_label = ttk.Label(top, style="Gold.TLabel")
         self.avg_label.pack(anchor="w", pady=6)
 
         ctl = ttk.Frame(self, padding=(8, 0))
@@ -273,11 +338,22 @@ class App(tk.Tk):
                         variable=self.auto).pack(side="left")
         ttk.Button(ctl, text="지금 인식", command=self.scan_now).pack(side="right")
         self.status = ttk.Label(self, text="자동 인식 대기 중…",
-                                foreground="gray")
+                                style="Muted.TLabel")
         self.status.pack(anchor="w", padx=8, pady=2)
 
         self.result = tk.Text(self, height=11, wrap="word",
-                              font=("", 10))
+                              font=(UI_FONT, 10), bg=UI_PANEL, fg=UI_TEXT,
+                              insertbackground=UI_TEXT, relief="flat",
+                              highlightthickness=1,
+                              highlightbackground="#2a3a5c",
+                              highlightcolor=UI_GOLD, padx=8, pady=6)
+        # 결과 글자 색상: 추천은 금색, 이득 줄은 초록, 손해 줄은 빨강
+        self.result.tag_configure("rec", foreground=UI_GOLD_BRIGHT,
+                                  font=(UI_FONT, 10, "bold"))
+        self.result.tag_configure("gain", foreground=UI_GREEN)
+        self.result.tag_configure("loss", foreground=UI_RED)
+        self.result.tag_configure("dim", foreground=UI_MUTED,
+                                  font=(UI_FONT, 9))
         self.result.pack(fill="both", expand=True, padx=8, pady=6)
 
         manual = ttk.LabelFrame(
@@ -292,7 +368,7 @@ class App(tk.Tk):
         self.manual_value.pack(side="left", padx=4)
         ttk.Button(manual, text="판단", command=self.manual).pack(side="left")
         footer = ttk.Label(self, text="패치 수치·티어는 patch_data.json 하나만 바꾸면 반영됨 · 자동 업데이트 켜짐",
-                           foreground="gray")
+                           style="Muted.TLabel")
         footer.pack(anchor="w", padx=8)
         # 접을 때 숨길 본문 위젯들 (머리글만 남김)
         self._body_widgets = [top, ctl, self.status, self.result, manual, footer]
@@ -306,7 +382,7 @@ class App(tk.Tk):
                 w.pack_forget()
             x = self.winfo_x()
             y = self.winfo_y()
-            self.geometry(f"{self.winfo_width()}x36+{x}+{y}")
+            self.geometry(f"{self.winfo_width()}x44+{x}+{y}")
             self.toggle_btn.config(text="펼치기 +")
             self._collapsed = True
             # 팝업을 접어도 카드 하단 배지는 계속 보이게 둔다.
@@ -347,7 +423,20 @@ class App(tk.Tk):
 
     def show(self, lines):
         self.result.delete("1.0", "end")
-        self.result.insert("end", "\n".join(lines))
+        for i, line in enumerate(lines):
+            # 글자 내용은 그대로 두고 줄 종류에 따라 색상만 입힌다.
+            if "★추천" in line:
+                tag = "rec"
+            elif "점 이득" in line:
+                tag = "gain"
+            elif "점 손해" in line:
+                tag = "loss"
+            elif line.startswith(("  ※", "  인식 문구", "가치 티어=")):
+                tag = "dim"
+            else:
+                tag = None
+            self.result.insert("end", line + ("\n" if i < len(lines) - 1
+                                              else ""), tag or ())
 
     # ---- 자동 인식 ----
     def _tick(self):
