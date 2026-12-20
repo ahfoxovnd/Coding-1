@@ -68,6 +68,26 @@ DEFAULT_CONFIG = {
         "level": 0.8, "purchase": 0.7, "quest": 0.6, "threshold": 0.6,
         "positioning": 0.6, "timing": 1.0, "other": 0.7,
     },
+    # 선택 프리미엄 확률식 설정(추정). 고정 배수가 아니라 원하는
+    # 종류 수·선택지 수·잔존가치로 choice_premium()이 계산한다.
+    # 조합 모루(8종 중 원하는 3종, 4개 선택, 잔존가치 0.65)는
+    # 약 1.248배로 점수표 x1.25에 맞춘 값이다. 완성 모루·행운 상자
+    # 선택지 수와 유물·찬란 풀 종류 수는 미확인이라 표 계수에 가깝게
+    # 잡은 추정값이며, patch_data config에서 조정할 수 있다.
+    "choice_premium": {
+        "component": {"pool_types": 8, "desired_types": 3, "options": 4,
+                      "residual_value": 0.65},
+        "completed": {"pool_types": 36, "desired_types": 12,
+                      "options": 4, "residual_value": 0.68},
+        "artifact": {"pool_types": 20, "desired_types": 5, "options": 4,
+                     "residual_value": 0.62},
+        "radiant": {"pool_types": 20, "desired_types": 8, "options": 5,
+                    "residual_value": 0.84},
+        "lucky_chest": {"pool_types": 36, "desired_types": 18,
+                        "options": 4, "residual_value": 0.56},
+        "radiant_lucky_chest": {"pool_types": 20, "desired_types": 10,
+                                "options": 5, "residual_value": 0.72},
+    },
     # 상징 덱 적합 확률·안 맞는 상징 잔존 가치·선택 상징 적합도는 (추정).
     "emblem_fit_probability": {"2": 0.6, "3": 0.5, "4": 0.4},
     "emblem_unfit_residual": 0.2,
@@ -124,6 +144,39 @@ DEFAULT_CONFIG = {
     # 스탯은 따로 더하므로 칸 비용을 할인하면 U.R.F처럼 과대평가된다.
     "item_slot_cost_rate": 1.0,
     "xp_condition_decay": 0.9,
+    # 극단값 감사(2026-12-20)에서 추가한 계수. 전부 (추정)이며
+    # 팝업·점수표에 (추정)으로 표시한다. 반복 보상은 남은 라운드에
+    # 걸쳐 나눠 받으므로 즉시 골드보다 활용·지연 할인을 적용하고,
+    # 무료 새로고침은 개수가 많을수록 한계 가치가 줄어든다.
+    "audit_coefficients": {
+        # 남은 레벨업 횟수·경험치 구매 횟수 (스테이지별 추정)
+        "expected_level_ups": {"2": 5, "3": 3, "4": 2},
+        "expected_xp_purchases": {"2": 16, "3": 11, "4": 6},
+        # 특성 하나당·공유 아군 하나당 등 인원/특성 수 추정
+        "expected_active_traits": {"2": 5, "3": 6, "4": 7},
+        "expected_bronze_traits": {"2": 3, "3": 3, "4": 4},
+        "expected_shared_allies": 3,
+        "expected_frontline": 3,
+        "expected_backline": 3,
+        "expected_survivors": 3,
+        "expected_items_equipped": {"2": 6, "3": 8, "4": 10},
+        "expected_lost_player_hp": {"2": 35, "3": 30, "4": 25},
+        "expected_player_level": {"2": 5, "3": 6, "4": 7},
+        # 전투 시간·시점 할인: 12초 후 효과는 생존 아군만 받는다
+        "combat_duration_sec": 15,
+        "late_combat_factor": 0.4,
+        # 배율 표기(체력 1.17배 등) 환산 기준 체력
+        "multiplier_base_hp": 900,
+        # 이름만 적힌 챔피언 평균 단계(상점가) 추정
+        "named_champion_avg_cost": 2,
+        # 반복 보상 활용·지연 할인 (추정)
+        "repeat_spread_factor": 0.55,
+        "reroll_repeat_utilization": 0.4,
+        # 팀 슬롯 1칸 가치 = 스테이지 기준값 x 이 비율 (추정)
+        "team_slot_value_rate": 1.6,
+        # 플레이어 체력 1당 가치 (추정)
+        "player_hp_value": 0.5,
+    },
     # 가치 티어 구간: 평균 대비 비율 (영상 공식)
     "value_tier_thresholds": {"S": 1.3, "A": 1.1, "B": 0.9, "C": 0.7},
     "auto_scan": True,
@@ -269,6 +322,47 @@ def value_tier(cfg, ratio):
             return tier
     return "D"
 
+def choice_premium(cfg, kind, options=None):
+    """무작위 지급 대비 선택권 프리미엄 배수를 확률식으로 구한다(추정).
+
+    전체 pool_types종 중 원하는 종류가 desired_types종이라 원하는
+    종류 비율 p = desired/pool이다. 원하는 아이템 가치를 1, 원하지
+    않는 아이템의 잔존가치를 r(residual_value, 설정값)이라 두면
+
+    - 무작위 1개 기대값: p + (1-p) x r
+    - 선택지 n개 중 원하는 종류가 하나라도 있을 확률(중복 없는
+      선택지 기준 초기하분포): P = 1 - C(pool-desired, n)/C(pool, n)
+    - 선택 기대값: P + (1-P) x r
+    - 프리미엄 = 선택 기대값 / 무작위 기대값
+
+    예: 조합 모루(pool 8, desired 3, n 4, r 0.65)는 P=92.9%,
+    프리미엄 약 1.248배로 점수표의 x1.25와 맞는다(추정). 설정이
+    없거나 값이 이상하면 1.0(프리미엄 없음)을 준다.
+    """
+    settings = ((cfg or {}).get("choice_premium")
+                or DEFAULT_CONFIG["choice_premium"])
+    spec = settings.get(kind) if isinstance(settings, dict) else None
+    if not isinstance(spec, dict):
+        return 1.0
+    try:
+        pool = int(spec["pool_types"])
+        desired = int(spec["desired_types"])
+        n = int(options) if options else int(spec["options"])
+        r = float(spec["residual_value"])
+    except (KeyError, TypeError, ValueError):
+        return 1.0
+    if pool <= 0 or not 0 < desired < pool or n <= 1 or not 0 <= r <= 1:
+        return 1.0
+    n = min(n, pool)
+    p = desired / pool
+    miss = (math.comb(pool - desired, n) / math.comb(pool, n)
+            if pool - desired >= n else 0.0)
+    hit = 1.0 - miss
+    random_value = p + (1 - p) * r
+    choice_value = hit + (1 - hit) * r
+    return choice_value / random_value if random_value else 1.0
+
+
 def score_money(cfg, stage, tier, gold=0, xp=0, rerolls=0):
     value = gold + xp * cfg["xp_gold_each"] + rerolls * cfg["reroll_gold_each"]
     avg = averages(cfg, stage, tier)["money_gold"]
@@ -316,12 +410,20 @@ def augment_rarity(name):
     """
     if not name:
         return None
+    # 같은 이름이 두 등급으로 표기된 증강(버섯 한 다발 실버·골드)은
+    # 이름만으로 등급을 정할 수 없어 카드 색상·머리글 판정에 맡긴다.
+    score_rarities = {e.get("rarity") for e in augment_stage_score_entries()
+                      if _norm(e.get("name", "")) == _norm(name)}
+    if len(score_rarities) > 1:
+        return None
     table = load_patch_data().get("augment_rarities", {})
     target = _norm(name)
     # 긴 이름 먼저: '무작위 상자 II'가 '무작위 상자'(실버)로 잡히지 않게
     for key in sorted(table, key=len, reverse=True):
         if _norm(key) == target:
             return table[key]
+    if len(score_rarities) == 1:
+        return score_rarities.pop()
     entry = augment_calculation_of(name)
     return entry.get("rarity") if entry else None
 
@@ -356,6 +458,130 @@ def augment_calculation_of(name, stage=None):
             if e.get("variant_stage") == stage:
                 return e
     return matches[0]
+
+
+# 증강 선택 라운드는 스테이지마다 하나로 정해져 있다.
+OFFER_ROUND = {2: "2-1", 3: "3-2", 4: "4-2"}
+
+
+def augment_stage_score_entries():
+    """patch_data의 등장 라운드별 확정 점수표(augment_stage_scores)."""
+    data = load_patch_data().get("augment_stage_scores", {})
+    entries = data.get("entries", []) if isinstance(data, dict) else []
+    return [e for e in entries if isinstance(e, dict) and e.get("name")]
+
+
+def augment_offered_stages(name, rarity=None):
+    """이름(필요하면 등급)으로 실제 등장 라운드 목록을 찾는다."""
+    if not name:
+        return []
+    data = load_patch_data().get("augment_offered_stages", {})
+    entries = data.get("entries", []) if isinstance(data, dict) else []
+    aliases = load_patch_data().get("augment_stage_scores", {}) \
+        .get("aliases", {})
+    target = _norm(aliases.get(name, name))
+    for e in entries:
+        if _norm(e.get("name", "")) != target:
+            continue
+        if rarity and e.get("rarity") != rarity:
+            continue
+        return list(e.get("stages") or [])
+    return []
+
+
+def augment_stage_score(name, stage, rarity=None, round_num=None):
+    """이름·등급·라운드가 확정 점수표 행과 정확히 맞으면 그 행을 준다.
+
+    등장하지 않는 라운드(예: 권투 교습 2-1)나 선택 라운드가 아닌
+    라운드에서는 None이라 기존 설명 파싱 계산으로 폴백한다.
+    라운드 번호를 못 읽으면 그 스테이지의 선택 라운드로 본다.
+    """
+    if not name or stage not in OFFER_ROUND:
+        return None
+    label = f"{stage}-{round_num}" if round_num else OFFER_ROUND[stage]
+    aliases = load_patch_data().get("augment_stage_scores", {}) \
+        .get("aliases", {})
+    target = _norm(aliases.get(name, name))
+    matches = [e for e in augment_stage_score_entries()
+               if _norm(e["name"]) == target and e.get("stage") == label]
+    if rarity:
+        matches = [e for e in matches if e.get("rarity") == rarity]
+    # 등급을 모른 채 두 등급 행이 걸리면 어느 쪽인지 정할 수 없다.
+    return matches[0] if len(matches) == 1 else None
+
+
+def _apply_stage_score_override(cfg, stage, tier, name, round_num=None):
+    """확정 점수표 행이 있으면 그 점수로 계산 결과를 만든다. 없으면 None."""
+    entry = augment_stage_score(name, stage, rarity=tier,
+                                round_num=round_num)
+    if not entry:
+        return None
+    avg = averages(cfg, stage, tier)["money_gold"]
+    r = _result("composite", _round1(entry["score"]), avg)
+    r["estimated"] = bool(entry.get("estimated"))
+    formula = entry.get("formula") or ""
+    r["breakdown"] = [{
+        "label": "확정 점수표",
+        "value": r["value"],
+        "estimated": r["estimated"],
+        "note": formula,
+        "short_notes": [f"{entry['stage']} 확정 점수 · {formula}"],
+    }]
+    r["notes"] = [formula] if formula else []
+    r["stage_score"] = entry
+    # 수치화 불가 항목 등 임시 추정은 신뢰도·범위를 함께 실어 보낸다.
+    r["confidence"] = entry.get("confidence")
+    r["score_range"] = entry.get("score_range")
+    r["provisional"] = bool(entry.get("provisional"))
+    if r["score_range"]:
+        lo, hi = r["score_range"]
+        r["breakdown"][0]["short_notes"].append(
+            f"임시 추정 범위 {lo:g}~{hi:g}점 · 신뢰도 낮음 (추정)")
+    # 메타 티어는 기존 데이터가 우선이고, 없을 때만 표 값으로 채운다.
+    meta = entry.get("meta_tier")
+    r["meta_tier"] = meta if meta and meta != "미확인" else None
+    return r
+
+
+def _apply_provisional_estimate(cfg, stage, tier, name):
+    """등장 라운드 미확인 항목의 임시 추정 점수를 적용한다.
+
+    patch_data augment_provisional_estimates의 스테이지별 점수를
+    쓰고, 넓은 범위와 신뢰도 낮음을 결과에 실어 보낸다(추정).
+    확정 점수표 행이 있는 이름은 이 경로를 타지 않는다.
+    """
+    if not name or stage not in OFFER_ROUND:
+        return None
+    data = load_patch_data().get("augment_provisional_estimates", {})
+    entries = data.get("entries", []) if isinstance(data, dict) else []
+    target = _norm(name)
+    entry = next((e for e in entries
+                  if _norm(e.get("name", "")) == target
+                  and (not tier or e.get("rarity") == tier)), None)
+    if not entry:
+        return None
+    label = OFFER_ROUND[stage]
+    score = (entry.get("scores") or {}).get(label)
+    if score is None:
+        return None
+    avg = averages(cfg, stage, tier)["money_gold"]
+    r = _result("composite", _round1(score), avg)
+    r["estimated"] = True
+    r["confidence"] = entry.get("confidence", "low")
+    r["score_range"] = (entry.get("score_ranges") or {}).get(label)
+    r["provisional"] = True
+    basis = entry.get("basis") or "임시 추정"
+    short = f"{label} 임시 추정 · {basis}"
+    if r["score_range"]:
+        lo, hi = r["score_range"]
+        short += f" · 범위 {lo:g}~{hi:g}점 · 신뢰도 낮음 (추정)"
+    r["breakdown"] = [{
+        "label": "임시 추정", "value": r["value"], "estimated": True,
+        "note": basis, "short_notes": [short],
+    }]
+    r["notes"] = [basis]
+    r["stage_score"] = None
+    return r
 
 
 def classify_rgb(r, g, b):
@@ -445,7 +671,7 @@ def condition_kind(clause):
     clause = clause or ""
     if re.search(r"\d+(?:\.\d+)?\s*%\s*확률로", clause):
         return "explicit"
-    if "동전을 던져" in clause or "동전 던지기" in clause:
+    if "앞면이 나오면" in clause or "뒷면이 나오면" in clause:
         return "coin"
     for kind, words in _CONDITION_KINDS:
         if any(w in clause for w in words):
@@ -742,6 +968,41 @@ def effective_remaining_turns(cfg, stage, round_num=None):
     """남은 플레이어 전투 수 (기대 종료 라운드 기준)."""
     return remaining_player_combats(cfg, stage, round_num)
 
+
+def _audit(cfg, key, stage=None, default=None):
+    """극단값 감사 계수 조회. 스테이지별 표면 해당 스테이지 값을 쓴다."""
+    table = dict(DEFAULT_CONFIG["audit_coefficients"])
+    table.update((cfg or {}).get("audit_coefficients") or {})
+    value = table.get(key, default)
+    if isinstance(value, dict) and stage is not None:
+        return value.get(str(stage), default)
+    return value
+
+
+def remaining_rounds(cfg, stage, round_num=None):
+    """기대 종료 라운드까지 남은 전체 라운드 수 (PvE·공동 선택 포함)."""
+    cfg = cfg or DEFAULT_CONFIG
+    last = cfg.get("expected_last_round_index", 31.5)
+    return max(0.0, last - _round_index(stage, round_num) + 1)
+
+
+def reroll_value(cfg, count, spread=False):
+    """무료 새로고침 가치. 개수가 많으면 한계 가치가 줄어든다 (추정).
+
+    처음 10회는 2골드 전액, 다음 20회는 절반, 그 이후는 1/4만
+    센다. 라운드에 걸쳐 받는 새로고침은 활용 할인도 적용한다.
+    """
+    count = max(0.0, float(count))
+    each = cfg.get("reroll_gold_each", 2)
+    value = (min(count, 10) * each
+             + min(max(count - 10, 0), 10) * each * 0.5
+             + max(count - 20, 0) * each * 0.125)
+    if spread:
+        # 라운드마다 받는 새로고침은 쓸 수 있는 시점이 제한돼
+        # 즉시 새로고침보다 활용률이 낮다 (추정).
+        value *= 0.4
+    return _round1(value)
+
 def parse_delay_turns(clause):
     """'전투 3회 후'·'3턴 후'·'3라운드 후'에서 지연 턴 수를 읽는다."""
     m = re.search(r"전투\s*(\d+)\s*회\s*후|(\d+)\s*(?:턴|라운드)\s*후",
@@ -846,10 +1107,25 @@ def _stat_kwargs(text):
                  ("마법 저항력", "mr"), ("마나 재생", "mana_regen")]
     kwargs = {}
     for word, key in stat_keys:
-        m = re.search(re.escape(word) + r"(?:을|를|이|가)?\s*(\d+(?:\.\d+)?)",
+        m = re.search(re.escape(word) + r"(?:을|를|이|가)?\s*(\+?\d+(?:\.\d+)?)(\s*%)?",
                       text or "")
         if m:
-            kwargs[key] = float(m.group(1))
+            value = float(m.group(1))
+            # '공격 속도를 1.15 얻습니다'·'최대 체력을 1.17 얻습니다'는
+            # +1.15가 아니라 1.15배다. %가 붙은 1.5%와 구분해
+            # 배율 표기를 % 증가분으로 바꾼다. 체력 배율은 기준
+            # 체력 900(추정)에 증가분을 곱한다.
+            if not m.group(2) and 1 < value < 2 and "." in m.group(1):
+                if key == "hp":
+                    value = (value - 1) * 900
+                elif key in ("ad", "ap", "attack_speed", "amp"):
+                    value = (value - 1) * 100
+            # '내구력을 0.97 얻습니다'는 받는 피해 0.97배, 즉
+            # 내구력 +3%다.
+            if (not m.group(2) and key == "durability"
+                    and 0 < value < 1 and "." in m.group(1)):
+                value = (1 - value) * 100
+            kwargs[key] = value
     return kwargs
 
 
@@ -888,6 +1164,9 @@ def _stat_scope(text):
     # "아군이/아군 챔피언이"처럼 팀 전체인 문구는 제외한다.
     subset_patterns = (
         r"해당 특성을 가진 아군",
+        r"아군 \d단계 챔피언",
+        r"상징을 장착한",
+        r"\S+ 챔피언 또는",
         r"아군\s+\S+(?:\s+\S+)?\s*챔피언(?:이|은|들이|에게)",
         r"아군\s+\S+와\s+\S+가",
         r"아이템이 없는 챔피언",
@@ -915,9 +1194,102 @@ def _stat_component(text, cfg, stage, tier, round_num):
     kwargs = _stat_kwargs(text)
     if not kwargs:
         return None
+    t = text or ""
+    # 유리 대포: '체력이 80%로 조정'은 체력 +80이 아니라 최대
+    # 체력 20% 손실이다. 보호막·회복으로 일부 상쇄되는 몫을
+    # 감안해 손실 점수를 차감한다 (추정).
+    glass_cannon = "체력이 80%로 조정" in t
+    if glass_cannon:
+        kwargs.pop("hp", None)
     points = _round1(_combat_points(cfg, kwargs))
+    if glass_cannon:
+        points = _round1(points - 4)
     if points <= 0:
         return None
+    # 인원·특성·아이템 수에 비례하는 스탯은 예상 개수만큼 곱하고,
+    # 매초·전투마다 쌓이는 스탯은 평균 중첩만큼, 늦게 켜지는
+    # 스탯은 생존 아군 비율만큼 할인한다 (전부 추정).
+    scale = 1.0
+    scale_notes = []
+    def _scale(factor, note):
+        nonlocal scale
+        if factor and factor != 1.0:
+            scale *= factor
+            scale_notes.append(note)
+    if "브론즈 단계 특성당" in t:
+        _scale(_audit(cfg, "expected_bronze_traits", stage, 3),
+               "브론즈 특성 수 추정")
+    elif re.search(r"특성 하나당|활성화된[^.]{0,12}특성[^.]{0,6}하나당", t):
+        _scale(_audit(cfg, "expected_active_traits", stage, 5),
+               "활성 특성 수 추정")
+    if "특성을 공유하는 아군 하나당" in t:
+        _scale(_audit(cfg, "expected_shared_allies", default=3),
+               "특성 공유 아군 수 추정")
+    if "전방에서 전투를 시작하는 아군 하나당" in t:
+        _scale(_audit(cfg, "expected_frontline", default=3),
+               "전방 아군 수 추정")
+    if "전방에서 전투를 시작하는 아군 한 명당" in t:
+        _scale(2, "전방 아군 수·후방 범위 추정")
+    if "인접한 아군에게" in t and "중첩" in t:
+        _scale(2, "인접 아군 수 추정")
+    if "커지거나 작아집니다" in t:
+        # 커진 유닛과 작아진 유닛 스탯을 합산하면 안 되고
+        # 무작위 한쪽 평균으로 센다.
+        _scale(0.5, "커짐/작아짐 무작위 평균 추정")
+    if "잃은 플레이어 체력당" in t:
+        _scale(_audit(cfg, "expected_lost_player_hp", stage, 30),
+               "잃은 플레이어 체력 추정")
+    if "장착한 아이템 하나당" in t:
+        _scale(_audit(cfg, "expected_items_equipped", stage, 8),
+               "장착 아이템 수 추정")
+    if "해금 챔피언 하나당" in t:
+        _scale(2, "해금 챔피언 수 추정")
+    if "플레이어 레벨당" in t:
+        level = _audit(cfg, "expected_player_level", stage, 6)
+        _scale((15 + 2 * level) / 15, "플레이어 레벨 추정")
+    m_dur0 = re.search(r"(\d+(?:\.\d+)?)초 동안", t)
+    if re.search(r"매초.{0,24}얻습니다|매초.{0,24}얻고", t):
+        if m_dur0:
+            _scale(float(m_dur0.group(1)) / 2,
+                   "매초 누적 평균 중첩 추정")
+        else:
+            _scale(3.5, "매초 누적 평균 중첩 추정")
+    if re.search(r"\d+초마다.{0,24}(감소|얻습니다)", t) \
+            and "영구" not in t:
+        _scale(3 if "감소" in t else 1.5,
+               "초마다 누적 평균 중첩 추정")
+    if "영구" in t and ("마다" in t or "당" in t) \
+            and "이자로 획득한 골드당" not in t:
+        # 영구 누적은 최종값이 아니라 게임 평균값(절반)으로 센다.
+        # 기본 스탯이 따로 있는 경우(영원히 불타는 빛)는 증가분만
+        # 작으므로 배율을 낮춘다.
+        if "mana_regen" in kwargs:
+            _scale(1.8, "영구 누적 평균 중첩 추정")
+        elif "처치 관여" in t:
+            _scale(8, "처치 관여 영구 누적 평균 추정")
+        elif re.search(r"영구[^.]{0,20}증가", t) and points >= 4:
+            _scale(1.6, "영구 증가 평균 추정")
+        else:
+            _scale(4, "영구 누적 평균 중첩 추정")
+    if "이자로 획득한 골드당" in t:
+        _scale(12, "누적 이자 평균 추정")
+    if "각 플레이어 대상 전투 후" in t and "증가" in t:
+        _scale(3, "전투마다 영구 증가 평균 추정")
+    if "플레이어 대상 전투 후" in t and "얻습니다" in t and points < 2:
+        _scale(6, "전투마다 누적 평균 추정")
+    if re.search(r"전투 시작\s*(?:8|10|12)초 후", t) \
+            and "매초" not in t:
+        _scale(_audit(cfg, "late_combat_factor", default=0.4),
+               "늦게 켜지는 효과 생존 비율 추정")
+    m_dur = re.search(r"(\d+(?:\.\d+)?)초 동안", t)
+    if m_dur and float(m_dur.group(1)) < 15 and "매초" not in t:
+        factor = float(m_dur.group(1)) / _audit(
+            cfg, "combat_duration_sec", default=15)
+        if "다시 얻" in t or "동일한 추가 효과" in t:
+            factor += 0.2
+        _scale(factor, "지속 시간 비율 추정")
+    if scale != 1.0:
+        points = _round1(points * scale)
     scope, label, subset_count = _stat_scope(text)
     if scope == "trait_limited":
         # 특성 한정 등 일부만 받으면 팀 전체 점수를 그대로 세지 않고
@@ -952,6 +1324,11 @@ def _stat_component(text, cfg, stage, tier, round_num):
         lo = float(share.get("min", 0.70))
         hi = float(share.get("max", 0.80))
         factor = (lo + hi) / 2
+        if scope == "spatula_pan_holders":
+            # 뒤집개/프라이팬 보유자는 상징이 덱에 맞아야 메인
+            # 딜러가 될 수 있어 덱 적합 계수를 추가로 곱한다 (추정).
+            fit_factor, _fit, _res = emblem_deck_fit_factor(cfg, stage)
+            factor = round(factor * fit_factor, 3)
         value = _round1(points * factor)
         comp = {"label": label, "value": value, "gross_value": points,
                 "combat_points": points, "scope": scope,
@@ -975,6 +1352,10 @@ def _stat_component(text, cfg, stage, tier, round_num):
                              f"차감 (추정)")
             comp = mark_estimated(comp, "이동 제약 손실 비율")
             comp = _short(comp, f"이동 제약: -{penalty:g} (추정)")
+    if scale_notes:
+        comp = mark_estimated(comp, "·".join(scale_notes))
+        comp["note"] = (comp.get("note", "")
+                        + f" 스케일링 계수 {scale:g} 적용 (추정)")
     clause = next((c for c in _clauses(text) if _stat_kwargs(c)), text)
     clause = re.sub(r"처치\s*관여\s*\d+(?:\.\d+)?\s*회마다.*$", "", clause)
     comp = apply_condition_discount(comp, clause, cfg)
@@ -995,7 +1376,10 @@ def _repeat_takedown_gold_component(text, cfg, stage, round_num):
     per_round = cfg.get("takedowns_per_round",
                         cfg.get("takedowns_per_combat", 5.5))
     takedowns = rounds * per_round
-    value = _round1(takedowns / per * gold)
+    # 골드를 게임 전체에 걸쳐 나눠 받으므로 즉시 골드보다
+    # 활용·지연 할인을 적용한다 (추정).
+    spread = _audit(cfg, "repeat_spread_factor", default=0.55)
+    value = _round1(takedowns / per * gold * spread)
     comp = {"label": "처치 골드", "value": value,
             "takedowns_per_gold": per, "gold_per_trigger": gold,
             "expected_takedowns": round(takedowns, 1),
@@ -1117,6 +1501,7 @@ def _expedition_component(text, cfg, stage, round_num):
         * cfg.get("champion_gold_per_cost", 1)
         + float(model.get("component_anvils", 1))
         * pts["component"] * stage_base
+        * choice_premium(cfg, "component")
         + float(model.get("masterwork_upgrades", 1))
         * (pts["radiant"] - pts["completed"]) * stage_base)
     p = float((model.get("completion_probability") or {})
@@ -1133,7 +1518,9 @@ def _expedition_component(text, cfg, stage, round_num):
             "gross_value": reward, "sacrifice_gold": sacrifice,
             "completion_probability": p, "delay_rounds": delay,
             "note": f"보상 15골드+5단계 챔피언 2명+조합 아이템 모루+"
-                    f"걸작 업그레이드 = {reward:g}점. 잃는 챔피언 "
+                    f"걸작 업그레이드(조합 모루 선택 프리미엄 "
+                    f"x{choice_premium(cfg, 'component'):.2f} 포함, "
+                    f"추정) = {reward:g}점. 잃는 챔피언 "
                     f"{sacrifice:g}골드를 빼고 완료 확률 {p * 100:g}%와 "
                     f"실패 시 손실 {partial:g}점, {delay}라운드 지연 "
                     f"할인 {factor:.2f}배를 적용함 (추정)"}
@@ -1146,6 +1533,214 @@ def _expedition_component(text, cfg, stage, round_num):
     return comp
 
 
+# 이름으로 지급되는 아이템. 종류별 점수는 item_points를 쓴다.
+# '정의의 손길'·'덤불 조끼'는 찬란한 버전이 따로 있어 기본형은
+# 완성 아이템으로 센다.
+_NAMED_ITEMS = {
+    "곡궁": "component", "BF 대검": "component",
+    "여신의 눈물": "component", "쓸데없이 큰 지팡이": "component",
+    "거인의 허리띠": "component", "음전자 망토": "component",
+    "쇠사슬 조끼": "component", "연습용 장갑": "component",
+    "도적의 장갑": "completed", "가고일 돌갑옷": "completed",
+    "정령의 형상": "completed", "힘의 성배": "completed",
+    "지크의 전령": "completed", "죽음의 검": "completed",
+    "굳건한 심장": "completed", "라바돈의 죽음모자": "completed",
+    "구인수의 격노검": "completed", "전략가의 왕관": "completed",
+    "전략가의 망토": "completed", "마법공학 총검": "completed",
+    "쇼진의 창": "completed", "무한의 대검": "completed",
+    "보석 건틀릿": "completed", "거인 학살자": "completed",
+    "공허의 지팡이": "completed", "모렐로노미콘": "completed",
+    "붉은 덩굴정령": "completed", "스테락의 도전": "completed",
+    "워모그의 갑옷": "completed", "최후의 속삭임": "completed",
+    "크라운가드": "completed", "푸른 파수꾼": "completed",
+    "덤불 조끼": "completed", "정의의 손길": "completed",
+    "거물의 갑옷": "artifact", "거대한 히드라": "artifact",
+    "도박꾼의 칼날": "artifact", "리치베인": "artifact",
+    "역병의 보석": "artifact", "지옥불 손도끼": "artifact",
+    "지평선의 초점": "artifact", "황금 징수의 총": "artifact",
+    "찬란한 도적의 장갑": "radiant", "찬란한 쇼진의 창": "radiant",
+    "즈롯 차원문": "completed",
+}
+# 모루·소모품 등 이름으로 지급되는 기타 보상. 모루·행운 상자는
+# 고를 수 있는 지급이라 무작위 기준값에 선택 프리미엄 확률식
+# (choice_premium, 추정)을 곱한다. 값은 (아이템 종류, 프리미엄
+# 설정 이름)이고, 소모품은 (None, 스테이지 기준값 비율)이다.
+_NAMED_EXTRAS = {
+    "유물 모루": ("artifact", "artifact"),
+    "완성 아이템 모루": ("completed", "completed"),
+    "조합 아이템 모루": ("component", "component"),
+    "찬란한 아이템 모루": ("radiant", "radiant"),
+    "찬란한 행운의 아이템 상자": ("radiant", "radiant_lucky_chest"),
+    "행운의 아이템 상자": ("completed", "lucky_chest"),
+    "자석 제거기": (None, 0.25), "재조합기": (None, 0.25),
+}
+
+
+def _est_comp(label, value, note):
+    comp = {"label": label, "value": _round1(value), "note": note}
+    comp = mark_estimated(comp, note)
+    return _short(comp, f"{label}: {_round1(value):g} (추정)")
+
+
+def _named_item_components(t, cfg, stage, round_num):
+    """이름 아이템·모루·소모품 지급을 센다.
+
+    획득 문장이 있는 절에서만 세고, 지연 지급(전투 N회 후)은
+    지연 할인을 적용한다. 퀘스트 달성 후 'N개 더'는 완료 확률·
+    지연을 감안해 할인한다 (추정).
+    """
+    comps = []
+    stage_base = cfg["stage_base"][str(stage)]
+    pts = cfg["item_points"]
+    counted = set()
+    # 긴 이름 먼저: '찬란한 도적의 장갑'이 '도적의 장갑'으로 잡히지 않게
+    names = sorted(list(_NAMED_ITEMS) + list(_NAMED_EXTRAS),
+                   key=len, reverse=True)
+    for name in names:
+        if name not in t:
+            continue
+        for clause in _clauses(t):
+            if name not in clause:
+                continue
+            if not re.search(r"획득|얻|받|선택|장착한 훈련 봇", clause):
+                continue
+            # 'BF 대검으로 제작되는 완성 아이템'은 대검 지급이 아니다.
+            if "제작되는" in clause:
+                continue
+            if any(name in c and c != name for c in counted):
+                continue
+            m = re.search(re.escape(name) + r"\s*(\d+)?\s*개?", clause)
+            n = int(m.group(1)) if m and m.group(1) else 1
+            premium = 1.0
+            if name in _NAMED_ITEMS:
+                unit = pts[_NAMED_ITEMS[name]] * stage_base
+            else:
+                kind, rate = _NAMED_EXTRAS[name]
+                if kind:
+                    # 모루·행운 상자 선택 프리미엄(확률식, 추정)
+                    premium = choice_premium(cfg, rate)
+                    unit = pts[kind] * stage_base * premium
+                else:
+                    unit = stage_base * rate
+            comp = {"label": f"{name} {n}개",
+                    "value": _round1(n * unit),
+                    "note": f"{name} {n}개 가치 {_round1(n * unit):g}점"}
+            if premium != 1.0:
+                comp = mark_estimated(
+                    comp, "모루·행운 상자 선택 프리미엄 확률식")
+                comp["choice_premium"] = round(premium, 3)
+                comp["note"] += (f" (무작위 기준값 x 선택 프리미엄 "
+                                 f"{premium:.2f}배, 추정)")
+            # 동전 앞/뒷면 중 하나만 받는 보상과 퀘스트 조건 보상은
+            # 확률·완료 할인을 적용한다 (추정).
+            comp = apply_condition_discount(comp, clause, cfg)
+            if re.search(r"\d+회\s*(이후|후)", clause) \
+                    and "전투" not in clause:
+                comp = _est_comp(comp["label"],
+                                 comp["value"] * 0.75,
+                                 "퀘스트 완료·지연 할인 (추정)")
+            comp = _maybe_delay(comp, clause, cfg, stage, round_num)
+            comps.append(comp)
+            counted.add(name)
+            # 퀘스트 후 같은 아이템 추가 지급
+            m2 = re.search(r"(\d+)\s*개\s*더\s*획득", t)
+            if m2 and _NAMED_ITEMS.get(name) == "component":
+                extra = int(m2.group(1)) * unit * 0.55
+                comps.append(_est_comp(
+                    f"{name} 추가 {m2.group(1)}개", extra,
+                    "퀘스트 완료 확률·지연 할인 (추정)"))
+            break
+    # 복제기·소모품
+    for word, unit_value in (("하급 챔피언 복제기", 4),
+                             ("소형 챔피언 복제기", 4),
+                             ("챔피언 복제기", 6)):
+        if word == "챔피언 복제기" and ("하급 챔피언 복제기" in t
+                                        or "소형 챔피언 복제기" in t):
+            continue
+        for clause in _clauses(t):
+            if word in clause and re.search(r"획득|얻|받", clause):
+                m = re.search(re.escape(word) + r"\s*(\d+)?\s*개?", clause)
+                n = int(m.group(1)) if m and m.group(1) else 1
+                comps.append(_est_comp(
+                    f"{word} {n}개", n * unit_value,
+                    "복제기 개당 가치 (추정)"))
+                m2 = re.search(r"전투\s*(\d+)\s*회\s*후[^.]{0,16}1개",
+                               t)
+                if m2:
+                    delay = int(m2.group(1))
+                    now = remaining_player_combats(cfg, stage, round_num)
+                    after = remaining_player_combats(
+                        cfg, stage, round_num, delay)
+                    comps.append(_est_comp(
+                        f"{word} 추가 1개",
+                        unit_value * (after / now if now else 0),
+                        "지연 할인 (추정)"))
+                break
+    return comps
+
+
+def _named_champion_value_components(t, cfg, stage, round_num):
+    """이름만 적힌 챔피언 지급을 평균 단계 가치로 센다 (추정).
+
+    '엘리스, 유나라, 애니를 획득합니다'처럼 쉼표로 나열된 이름과
+    '2성 키아나'·'안무가 2명'·'특성 챔피언 3명' 형태를 잡는다.
+    단계가 등록된 챔피언(루시안·갈리오)은 따로 세므로 제외한다.
+    """
+    comps = []
+    avg_cost = _audit(cfg, "named_champion_avg_cost", default=2)
+    registered = set((cfg.get("champion_costs") or {}).keys())
+    for clause in _clauses(t):
+        if not re.search(r"획득|얻|받", clause):
+            continue
+        if "매니저" in clause or "복사본" in clause:
+            continue
+        # 특성 챔피언 N명 (프리즘 투어 등)
+        m = re.search(r"챔피언\s*(\d+)\s*명", clause)
+        if m and "단계" not in clause:
+            n = int(m.group(1))
+            comps.append(_est_comp(
+                f"챔피언 {n}명", n * avg_cost,
+                "이름 챔피언 평균 단계 가치 (추정)"))
+            continue
+        # 쉼표 나열 이름: 'A, B, C를 획득'
+        m = re.search(r"([가-힣A-Za-z][가-힣A-Za-z ,·]+?)(?:을|를)\s*획득",
+                      clause)
+        if m:
+            names = [x.strip() for x in
+                     re.split(r",|·|와 |과 ", m.group(1)) if x.strip()]
+            # 절 앞부분 설명이 이름에 섞이면 마지막 이름들만 남긴다.
+            names = [re.split(r"[! ]", n)[-1] if "," not in m.group(1)
+                     and len(n) > 8 else n for n in names]
+            champ_names = []
+            for name in names:
+                name = re.sub(r"^(?:무작위\s*)?(?:\d성\s*)?", "", name)
+                if (name in _NAMED_ITEMS or name in _NAMED_EXTRAS
+                        or name in registered or len(name) > 8
+                        or any(w in name for w in (
+                            "상징", "골드", "아이템", "퀘스트", "칸",
+                            "알", "보상", "챔피언", "새로고침", "경험치",
+                            "코드", "전리품", "꾸러미", "상자", "모루",
+                            "복제기", "소모품", "봇", "팀 규모",
+                            "의", "를", "을"))):
+                    continue
+                champ_names.append(name)
+            if champ_names:
+                two_star = "2성" in clause
+                value = len(champ_names) * avg_cost * (3 if two_star else 1)
+                comps.append(_est_comp(
+                    "·".join(champ_names) + " 획득", value,
+                    "이름 챔피언 평균 단계 가치 (추정)"))
+                continue
+        # '안무가 2명을 획득'처럼 역할명 + 명수
+        m = re.search(r"([가-힣]{2,6})\s*(\d+)\s*명을\s*획득", clause)
+        if m and "챔피언" not in m.group(1):
+            n = int(m.group(2))
+            comps.append(_est_comp(
+                f"{m.group(1)} {n}명", n * avg_cost,
+                "이름 챔피언 평균 단계 가치 (추정)"))
+    return comps
+
+
 def parse_components(text, cfg, stage, tier, round_num=None):
     """설명 전체를 골드 환산 구성요소 목록으로 쪼갠다.
 
@@ -1154,9 +1749,274 @@ def parse_components(text, cfg, stage, tier, round_num=None):
     value는 골드 환산 점수다. round_num은 남은 기회 턴 수와
     지연 보상 도착 시점을 계산하는 데 쓴다.
     """
-    t = (text or "").replace(",", "")
+    # 숫자 쉼표만 지운다. 이름 나열 쉼표(엘리스, 유나라, 애니)를
+    # 지우면 이름 챔피언을 셀 수 없다. B.F. 대검의 마침표는 절
+    # 분리를 깨므로 붙여 쓴다.
+    t = re.sub(r"(\d),(\d)", r"\1\2", text or "")
+    t = t.replace("B.F. 대검", "BF 대검")
     comps = []
     stage_base = cfg["stage_base"][str(stage)]
+    spread = _audit(cfg, "repeat_spread_factor", default=0.55)
+    combats = remaining_player_combats(cfg, stage, round_num)
+    rounds_left = remaining_rounds(cfg, stage, round_num)
+    level_ups = _audit(cfg, "expected_level_ups", stage, 3)
+    skip_stat = False
+    handled_clauses = set()
+
+    # ---- 극단값 감사: 숫자 오독이 확인된 형태 ----
+    # 투자+/++: '50골드를 모은 상태에서 초과 10골드마다'는 보유
+    # 임계값이지 골드 획득이 아니다. 임계값을 획득으로 읽어
+    # 81점까지 부풀던 것을 라운드당 새로고침 기대값으로 바꾼다.
+    if "골드를 모은 상태에서 초과" in t:
+        for clause in _clauses(t):
+            if "모은 상태" in clause:
+                handled_clauses.add(clause)
+        # 평균 보유 60골드 유지 시 라운드당 새로고침 1회 (추정)
+        comps.append(_est_comp(
+            "초과 골드 새로고침", reroll_value(cfg, rounds_left, spread=True),
+            "보유 골드 유지 시 라운드당 새로고침 1회, 활용 할인 (추정)"))
+    # 대출 선지급: 다음 증강 한 등급 하락 손실을 차감한다.
+    # 4-2에는 다음 증강이 없어 손실이 없다.
+    if "다음 증강이 한 등급 낮아집니다" in t and stage < 4:
+        next_base = cfg["stage_base"][str(stage + 1)]
+        loss = next_base * (cfg["tier_value"]["gold"]
+                            - cfg["tier_value"]["silver"])
+        comps.append({"label": "다음 증강 등급 하락 손실",
+                      "value": -loss,
+                      "note": f"다음 증강 골드-실버 평균 차이 {loss:g}점 차감"})
+    # 증강된 힘: 다음 증강 한 등급 상승 이득. 4-2는 다음 증강이
+    # 없어 0점이 맞다.
+    if "다음 증강이 한 등급 높아집니다" in t or \
+            "다음 증강의 등급이 한 단계" in t:
+        if stage < 4:
+            next_base = cfg["stage_base"][str(stage + 1)]
+            gain = next_base * (cfg["tier_value"]["gold"]
+                                - cfg["tier_value"]["silver"])
+            comps.append(_est_comp(
+                "다음 증강 등급 상승", gain,
+                "다음 증강 실버-골드 평균 차이 (추정)"))
+        else:
+            comps.append({"label": "다음 증강 등급 상승", "value": 0,
+                          "note": "4-2에는 다음 증강이 없어 0점"})
+    # 훈련 봇 변환: 잃는 챔피언 전부를 체력 1150 스탯으로 세면
+    # 안 된다. 챔피언을 잃고 훈련 봇으로 바꾸는 순가치만 센다.
+    if "모든 챔피언을 잃습니다" in t and "훈련 봇" in t:
+        skip_stat = True
+        comps.append(_est_comp(
+            "훈련 봇 변환 순가치", stage_base * 1.0,
+            "잃은 챔피언을 훈련 봇으로 바꾸는 순가치, "
+            "스테이지당 체력 증가 포함 (추정)"))
+    # 황금 드래곤: 거물의 갑옷 스탯 전액이 아니라 유물 가치에서
+    # 팀 슬롯 1칸 손실을 빼고 골드 생성을 더한다.
+    if "거물의 갑옷" in t and "팀 슬롯" in t:
+        skip_stat = True
+        slot_loss = stage_base * _audit(
+            cfg, "team_slot_value_rate", default=1.6)
+        comps.append(_est_comp(
+            "팀 슬롯 1칸 손실", -slot_loss,
+            "챔피언 1명분 팀 슬롯 상실 (추정)"))
+        comps.append(_est_comp(
+            "거물의 갑옷 골드 생성", stage_base * 0.4,
+            "골드 생성 기대값 (추정)"))
+    # 매니저 칸: 칸 2개 + 매니저 배율 스탯 + 챔피언 2명.
+    # '최대 체력을 1.1'은 1.1배이지 +1.1이 아니다.
+    if "매니저 칸" in t:
+        skip_stat = True
+        comps.append(_est_comp(
+            "매니저 칸 2개", stage_base * 1.6,
+            "매니저 칸 2개 가치 (추정)"))
+        comps.append(_est_comp(
+            "매니저 배율 스탯", stage_base * 0.6,
+            "체력 1.1배·칸 효과 1.5배 (추정)"))
+        avg_cost = _audit(cfg, "named_champion_avg_cost", default=2)
+        champ_value = 2 * avg_cost
+        if "4라운드 후" in t:
+            champ_value *= 0.8
+        comps.append(_est_comp(
+            "레오나·신동 획득", champ_value,
+            "이름 챔피언 평균 단계 가치, 지연 할인 (추정)"))
+        for clause in _clauses(t):
+            if "레오나" in clause:
+                handled_clauses.add(clause)
+    # 경험치 구매 할인·추가 경험치와 레벨업 보상 (출세가도·레벨 업!)
+    if "경험치 구매 비용이" in t:
+        purchases = _audit(cfg, "expected_xp_purchases", stage, 11)
+        m_disc = re.search(r"경험치 구매 비용이\s*(\d+)", t)
+        discount = float(m_disc.group(1)) if m_disc else 1
+        comps.append(_est_comp(
+            "경험치 구매 할인", purchases * discount * spread,
+            "남은 경험치 구매 횟수 추정, 분산 할인 (추정)"))
+        skip_stat = True
+    if "경험치를 구매하면" in t and "추가 경험치" in t:
+        purchases = _audit(cfg, "expected_xp_purchases", stage, 11)
+        m_xp = re.search(r"(\d+)\s*의 추가 경험치", t)
+        extra_xp = float(m_xp.group(1)) if m_xp else 2
+        comps.append(_est_comp(
+            "구매 시 추가 경험치", purchases * extra_xp * 0.45,
+            "남은 경험치 구매 횟수·후반 가치 하락 (추정)"))
+        m_now = re.search(r"즉시\s*(\d+)\s*얻습니다", t)
+        if m_now:
+            comps.append({"label": f"경험치 {m_now.group(1)}",
+                          "value": float(m_now.group(1)),
+                          "note": "즉시 경험치"})
+        for clause in _clauses(t):
+            if "경험치" in clause:
+                handled_clauses.add(clause)
+    # 프리즘 티켓: 45%는 골드량이 아니라 무료 새로고침 확률이다.
+    if "확률로 무료 새로고침" in t:
+        m_p = re.search(r"(\d+(?:\.\d+)?)%\s*확률로 무료 새로고침", t)
+        p = float(m_p.group(1)) / 100 if m_p else 0.45
+        paid = {2: 25, 3: 20, 4: 12}.get(stage, 20)
+        free = paid * p / max(0.05, 1 - p)
+        comps.append(_est_comp(
+            "무료 새로고침 기대값", reroll_value(cfg, free) * 0.85,
+            "유료 새로고침 횟수 추정, 연쇄 확률·활용 할인 (추정)"))
+        for clause in _clauses(t):
+            handled_clauses.add(clause)
+    # 주사위 숫자만큼 골드: 기대값 3.5
+    if "주사위를 굴려 나온 숫자만큼 골드" in t:
+        comps.append(_est_comp(
+            "주사위 골드", 3.5, "주사위 기대값 3.5 (추정)"))
+    # 이자 저장 (자본 이익): 저장된 이자는 골드 획득 문구가 아니다.
+    m_store = re.search(r"저장된 골드의\s*(\d+)%를 획득", t)
+    if m_store:
+        stored = {2: 12, 3: 6, 4: 0}.get(stage, 6)
+        comps.append(_est_comp(
+            "저장된 이자", stored * float(m_store.group(1)) / 100 * 0.8,
+            "3-3까지 누적 이자 추정, 지연 할인 (추정)"))
+        for clause in _clauses(t):
+            if "저장된 골드" in clause:
+                handled_clauses.add(clause)
+    # 연승 설정·진행도 두 배: 추가 연승 골드 기대값 (추정)
+    if "연승을 +" in t or "진행도를 두 배로" in t:
+        comps.append(_est_comp(
+            "연승·연패 추가 골드", 4, "추가 연승 골드 기대값 (추정)"))
+    # 1단계 챔피언 3성 변환 (동료 제작)
+    if "1단계 챔피언이 3성으로 변합니다" in t:
+        comps.append(_est_comp(
+            "1단계 3성 변환 순가치", 5.6,
+            "3성 가치에서 구매 비용·조건 확률 차감 (추정)"))
+    # 전장 챔피언 단계 상승 (대격변 생성기)
+    if "1단계 더 높은 무작위 챔피언으로" in t:
+        team = {2: 6, 3: 7, 4: 8}.get(stage, 7)
+        comps.append(_est_comp(
+            "전장 챔피언 단계 상승", team * 0.7,
+            "챔피언당 단계 상승 순가치 (추정)"))
+    # 대기석 챔피언 변환 (판도라의 대기석)
+    if "대기석 가장 오른쪽" in t and "변신합니다" in t:
+        comps.append(_est_comp(
+            "대기석 챔피언 변환", stage_base * 1.2,
+            "원하는 챔피언을 뽑을 선택권 가치 (추정)"))
+    # N골드 가치 챔피언 지급 (재결합 공연·부스터 팩)
+    m_worth = re.search(r"(\d+)\s*골드 가치의[^.]{0,24}챔피언을 획득(?!하면)", t)
+    if m_worth:
+        comps.append({"label": f"{m_worth.group(1)}골드 가치 챔피언",
+                      "value": float(m_worth.group(1)),
+                      "note": "챔피언 가치 총합 그대로"})
+        for clause in _clauses(t):
+            if "골드 가치" in clause:
+                handled_clauses.add(clause)
+    # 전략가 체력 손실 (미래 집중)
+    m_php = re.search(r"전략가 체력을\s*(\d+)\s*잃", t)
+    if m_php:
+        skip_stat = True
+        comps.append(_est_comp(
+            "전략가 체력 손실",
+            -float(m_php.group(1)) * _audit(
+                cfg, "player_hp_value", default=0.5),
+            "플레이어 체력 가치 (추정)"))
+    # 레벨업마다 레벨+1 새로고침 (흥청망청)
+    if "레벨+1만큼 상점 새로고침" in t:
+        avg_level = _audit(cfg, "expected_player_level", stage, 6)
+        total_rerolls = level_ups * (avg_level + 1)
+        comps.append(_est_comp(
+            "레벨업 새로고침", reroll_value(cfg, total_rerolls, spread=True),
+            "남은 레벨업 횟수·평균 레벨 추정 (추정)"))
+    # 특성 단계 보상 (특성 사다리)
+    if "요구 특성 개수 및 보상이 증가" in t:
+        comps.append(_est_comp(
+            "특성 단계 보상", stage_base * 1.5,
+            "단계별 보상 달성 확률 추정 (추정)"))
+    # 라운드마다 영구 체력 부여 (요리용 냄비)
+    if "영구적으로 체력을" in t and "부여" in t:
+        skip_stat = True
+        comps.append(_est_comp(
+            "영구 체력 부여", stage_base * 0.8,
+            "라운드마다 누적 체력 평균 가치 (추정)"))
+    # 공동 선택 보상 (유리한 조건): 체력·골드·미선택 보상에서
+    # 선택권 상실 가치를 뺀다.
+    if "공동 선택 보상을 선택할 수 없습니다" in t:
+        skip_stat = True
+        carousels = {2: 2, 3: 1, 4: 1}.get(stage, 1)
+        comps.append(_est_comp(
+            "공동 선택 반복 보상",
+            carousels * (8 + 3 + 3) - stage_base,
+            "공동 선택 횟수·미선택 보상·선택권 상실 (추정)"))
+        for clause in _clauses(t):
+            if "공동 선택" in clause:
+                handled_clauses.add(clause)
+    # 거대 훈련 봇 (탑)
+    if "거대 훈련 봇을 획득" in t:
+        comps.append(_est_comp(
+            "거대 훈련 봇", stage_base * 1.4,
+            "훈련 봇 전투 가치 (추정)"))
+        skip_stat = True
+    if "꾸러미를 다시 획득" in t:
+        for clause in _clauses(t):
+            handled_clauses.add(clause)
+    # 회색 전리품 구 (추가 선물): 즉시 구 + 열 때마다 확률 추가
+    m_orb = re.search(r"회색 전리품 구\s*(\d+)개를 획득", t)
+    if m_orb:
+        remaining_orbs = {2: 6, 3: 4, 4: 2.5}.get(stage, 4)
+        comps.append(_est_comp(
+            "회색 전리품 구",
+            (int(m_orb.group(1)) + 0.35 * remaining_orbs) * 4,
+            "전리품 구 개당 가치·남은 구 수 (추정)"))
+        for clause in _clauses(t):
+            if "전리품 구" in clause:
+                handled_clauses.add(clause)
+    # 치명타·정밀 (보석 연꽃): 치명타 확률은 피해 증폭으로
+    # 그대로 읽지 않고 절반으로 환산한다 (추정).
+    m_crit = re.search(r"치명타 확률\s*(\d+(?:\.\d+)?)%", t)
+    if m_crit and "정밀" in t:
+        skip_stat = True
+        crit = float(m_crit.group(1))
+        m_cdmg = re.search(r"치명타 피해량\s*(\d+(?:\.\d+)?)%", t)
+        cdmg = float(m_cdmg.group(1)) if m_cdmg else 0
+        comps.append(_est_comp(
+            "치명타·정밀 스탯", crit * 0.5 + cdmg * 0.3 + 5,
+            "치명타 환산·정밀 가치 (추정)"))
+    # 피해 흡혈·보호막 (천상의 축복)
+    m_vamp = re.search(r"피해 흡혈을\s*(\d+(?:\.\d+)?)%", t)
+    if m_vamp:
+        skip_stat = True
+        vamp = float(m_vamp.group(1))
+        m_shield = re.search(r"최대\s*(\d+)의 피해를 흡수하는 보호막", t)
+        shield = float(m_shield.group(1)) if m_shield else 0
+        comps.append(_est_comp(
+            "흡혈·보호막 스탯",
+            vamp * 0.5 + shield / cfg["stat_points"]["hp_per_point"] * 0.2,
+            "흡혈 환산·보호막 상한 할인 (추정)"))
+    # 상점 비활성 후 경험치 (시간 건너뛰기): 지연·상실 차감
+    if "상점이 비활성화됩니다" in t:
+        m_xp = re.search(r"경험치를\s*(\d+)", t)
+        if m_xp:
+            comps.append(_est_comp(
+                "지연 경험치", float(m_xp.group(1)) * 0.7 - stage_base,
+                "상점 비활성 손실·지연 할인 (추정)"))
+            for clause in _clauses(t):
+                if "경험치" in clause or "비활성화" in clause:
+                    handled_clauses.add(clause)
+    # A면/B면 선택 효과 (고통을 열정으로): 양면을 합산하지 않는다.
+    if "A면에서는" in t and "B면에서는" in t:
+        skip_stat = True
+        loss_gold = combats * 0.5 * 3 * spread
+        comps.append(_est_comp(
+            "A면/B면 중 큰 쪽", max(loss_gold, stage_base),
+            "양면 중 하나만 적용, 패배 골드 기대값 (추정)"))
+        for clause in _clauses(t):
+            if "B면" in clause or "반짝이" in clause:
+                handled_clauses.add(clause)
 
     # 무작위/추가 증강 획득: 해당 등급 평균값으로 계산
     for word, gtier in (("프리즘", "prismatic"), ("골드", "gold"),
@@ -1173,7 +2033,15 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             break
 
     # 상징(엠블럼): 완성 아이템 가치에 덱 적합 계수(추정)를 곱한다.
+    # '재즈 상징, 정령의 형상, 갈리오를 획득'처럼 개수 없이
+    # 나열된 상징도 1개로 센다.
     m = re.search(r"상징\s*(\d+)\s*개", t)
+    if not m and re.search(r"상징[^.]{0,30}(획득|얻|받)", t) \
+            and "상징이" not in t:
+        class _M:
+            def group(self, i):
+                return "1"
+        m = _M()
     if m:
         n = int(m.group(1))
         clause = next((c for c in _clauses(t) if "상징" in c), "")
@@ -1209,19 +2077,110 @@ def parse_components(text, cfg, stage, tier, round_num=None):
                 clause, cfg),
                 delay_turns, cfg, stage, round_num))
 
-    # 챔피언 지급: 단계 x 명수 = 상점가 환산
-    for m in re.finditer(r"(\d+)\s*단계\s*챔피언\s*(\d+)\s*명", t):
-        cost, n = int(m.group(1)), int(m.group(2))
-        clause = next((c for c in _clauses(t)
-                       if f"{cost}단계" in c.replace(" ", "")
-                       or "챔피언" in c and "획득" in c), "")
-        comps.append(_maybe_delay(apply_condition_discount(
-            {"label": f"{cost}단계 챔피언 {n}명",
-             "value": cost * n * cfg.get("champion_gold_per_cost", 1)},
-            clause, cfg), clause, cfg, stage, round_num))
+    # 챔피언 지급: 단계 x 명수 = 상점가 환산. 2성은 복사본
+    # 3명분이라 3배로 센다.
+    for clause in _clauses(t):
+        if clause in handled_clauses:
+            continue
+        for m in re.finditer(r"(\d+)\s*단계\s*(?:\d성\s*)?(?:비탱커\s*|탱커\s*)?챔피언\s*(\d+)\s*명", clause):
+            cost, n = int(m.group(1)), int(m.group(2))
+            two_star = bool(re.search(
+                r"2성\s*(?:비탱커\s*|탱커\s*)?챔피언",
+                clause[max(0, m.start() - 4):m.end() + 4]))
+            value = cost * n * (3 if two_star else 1)
+            comps.append(_maybe_delay(apply_condition_discount(
+                {"label": f"{cost}단계 {'2성 ' if two_star else ''}챔피언 {n}명",
+                 "value": value},
+                clause, cfg), clause, cfg, stage, round_num))
+        # '무작위 2단계 2성 챔피언 1명'처럼 명수가 뒤에 없는 형태와
+        # '1단계 2성 탱커 챔피언 및 상징' 형태
+        if not re.search(r"챔피언\s*\d+\s*명", clause):
+            m = re.search(r"(\d+)\s*단계\s*(2성\s*)?(?:비탱커\s*|탱커\s*)?챔피언", clause)
+            if m and re.search(r"획득|얻|받", clause) \
+                    and "복사본" not in clause and "상징" not in clause[:m.start()]:
+                cost = int(m.group(1))
+                value = cost * (3 if m.group(2) else 1)
+                comps.append(_maybe_delay(
+                    {"label": f"{cost}단계 {'2성 ' if m.group(2) else ''}챔피언",
+                     "value": value},
+                    clause, cfg, stage, round_num))
+    # 지연 추가 챔피언: '5라운드 후 3명 더 획득' (챔피언 공중 보급)
+    m_more = re.search(r"(\d+)\s*라운드\s*후\s*(\d+)\s*명\s*더\s*획득", t)
+    if m_more:
+        delay, n = int(m_more.group(1)), int(m_more.group(2))
+        comps.append(apply_delay_discount(
+            _est_comp(f"{delay}라운드 후 챔피언 {n}명", n * 2,
+                      "추가 챔피언 평균 단계 가치 (추정)"),
+            delay, cfg, stage, round_num))
+        if "공중 보급" in t:
+            comps.append(_est_comp(
+                "이후 공중 보급 증가분", stage_base * 0.8,
+                "지연·인원 증가분 기대값 (추정)"))
+    # 레벨업마다 챔피언/골드 (생일 선물·수호자의 친구·출세가도)
+    if "레벨 업할 때마다" in t:
+        if "2성 챔피언" in t:
+            # 상점 레벨-4단계 2성 평균 가치 + 1골드, 분산 할인
+            comps.append(_est_comp(
+                "레벨업마다 2성 챔피언+골드",
+                level_ups * 7 * spread,
+                "남은 레벨업 횟수·평균 챔피언 가치 (추정)"))
+            for clause in _clauses(t):
+                if "레벨 업할 때마다" in clause:
+                    handled_clauses.add(clause)
+        elif "동일한 챔피언" in t:
+            m_cost = re.search(r"(\d+)\s*단계\s*챔피언", t)
+            cost = int(m_cost.group(1)) if m_cost else 2
+            comps.append(_est_comp(
+                "레벨업마다 동일 챔피언",
+                level_ups * cost * spread,
+                "남은 레벨업 횟수 추정, 분산 할인 (추정)"))
+        if "상점 새로고침" in t:
+            m_r = re.search(r"상점 새로고침을\s*(\d+)\s*회", t)
+            n_r = int(m_r.group(1)) if m_r else 2
+            comps.append(_est_comp(
+                "레벨업마다 새로고침+체력",
+                level_ups * (n_r * cfg["reroll_gold_each"] * 0.6
+                             + 2 * _audit(cfg, "player_hp_value",
+                                          default=0.5)) * spread / 0.55 * 0.8,
+                "남은 레벨업 횟수 추정 (추정)"))
+            for clause in _clauses(t):
+                if "레벨 업할 때마다" in clause:
+                    handled_clauses.add(clause)
+    # 라운드마다 챔피언 복사본 (기다림의 미학·복제 생성·슬쩍하기)
+    if "복사본을 각 라운드" in t or "복사본 1개를 획득" in t \
+            or "복사본 1명을 획득" in t:
+        m_cost = re.search(r"(\d+)\s*단계\s*챔피언", t)
+        cost = int(m_cost.group(1)) if m_cost else 2
+        # 복사본은 대기석·3성 상한 때문에 전부 쓸 수 없다 (추정)
+        effective = min(rounds_left, 12)
+        comps.append(_est_comp(
+            "라운드마다 챔피언 복사본",
+            effective * cost * 0.6,
+            "대기석·3성 상한으로 유효 복사본 제한 (추정)"))
+        for clause in _clauses(t):
+            if "복사본" in clause:
+                handled_clauses.add(clause)
+    # 스테이지마다 챔피언 (일상물): 단계가 오르며 5단계에서 종료
+    if "스테이지당 두 번" in t and "챔피언" in t:
+        comps.append(_est_comp(
+            "스테이지마다 챔피언", stage_base * 1.7,
+            "단계 상승 챔피언 순가치, 특성 적합 할인 (추정)"))
+    # 꾸러미 반복 (호화로운 정기 구독)
+    if "꾸러미를 다시 획득" in t:
+        bundle = 5 + 3 + 5  # 5단계 + 1단계 2성 + 5골드
+        comps.append(_est_comp(
+            "꾸러미 3회", bundle * (1 + 0.7 + 0.5),
+            "다음 스테이지 반복분 지연 할인 (추정)"))
+        for clause in _clauses(t):
+            handled_clauses.add(clause)
 
     # 이름으로 지급되는 챔피언 (루시안·갈리오 등 등록된 단계만)
     comps.extend(_named_champion_components(t, cfg))
+    # 이름만 적힌 챔피언·아이템 지급
+    if "매니저 칸" not in t:
+        comps.extend(_named_champion_value_components(
+            t, cfg, stage, round_num))
+    comps.extend(_named_item_components(t, cfg, stage, round_num))
 
     # 탐사 퀘스트 보상: 잃는 챔피언 가치는 보상에서 빼서 계산하므로
     # 아래 골드 손실로 또 세지 않는다.
@@ -1233,31 +2192,236 @@ def parse_components(text, cfg, stage, tier, round_num=None):
     if repeat_gold:
         comps.append(repeat_gold)
 
-    # 골드 획득/손실 (증강 획득 문구의 등급 단어와 겹치지 않게 숫자+골드만)
+    # 반복 보상: 라운드마다·전투 후·스테이지마다 받는 골드/경험치/
+    # 새로고침은 한 번만 세지 않고 남은 횟수에 분산 할인을 적용한다.
+    # 이자 상실(수완가·장기 투자)은 반복 보상에서 차감한다.
+    interest_loss = 0.0
+    if "이자가 없는 대신" in t or "더 이상 이자를 획득하지 않으며" in t:
+        interest_loss = combats * 2 * spread
+        comps.append(_est_comp(
+            "이자 상실", -interest_loss,
+            "전투당 평균 이자 2골드 상실 추정, 분산 할인 (추정)"))
+    if "최대 이자가" in t:
+        m_int = re.search(r"최대 이자가\s*(\d+)\s*증가", t)
+        extra = float(m_int.group(1)) if m_int else 2
+        comps.append(_est_comp(
+            "최대 이자 증가", combats * extra * 0.2,
+            "추가 이자 활용률 추정 (추정)"))
+
+    def _occurrences(clause):
+        if "공동 선택" in clause:
+            return {2: 2, 3: 1, 4: 1}.get(stage, 1), "공동 선택 횟수"
+        if "매 스테이지" in clause or "스테이지마다" in clause \
+                or "스테이지 시작 시" in clause:
+            return max(0, 6 - stage), "남은 스테이지 수"
+        if "라운드마다" in clause or "각 라운드" in clause \
+                or "매 라운드" in clause:
+            return rounds_left, "남은 라운드 수"
+        if re.search(r"전투[^.]{0,16}(후|종료|때마다|승리|패배)", clause) \
+                or "전투 승리 후" in clause \
+                or "전투 패배 후" in clause:
+            return combats, "남은 전투 수"
+        return None, None
+
+    repeat_handled = set()
     for clause in _clauses(t):
+        if clause in handled_clauses:
+            continue
+        occ, occ_label = _occurrences(clause)
+        if occ is None:
+            continue
+        # '전투 5회 후'·'6라운드 후'는 반복이 아니라 지연이다.
+        if re.search(r"(전투|라운드)\s*\d+\s*(회|라운드)?\s*후", clause):
+            continue
+        if "훔치" in clause:
+            continue
+        # 조건부 경험치(대기석 가득 등)는 전용 계산이 따로 있다.
+        if "경험치" in clause and ("가득" in clause or "없다면" in clause):
+            continue
+        if "복사본" in clause or "상징" in clause:
+            continue
+        prob = 1.0
+        if "승리" in clause:
+            prob = 0.5
+        elif "패배" in clause:
+            prob = 0.5
+        elif "구매하지 않았다면" in clause:
+            prob = 0.5
+        elif "없을 때마다" in clause or "가득" in clause:
+            prob = 0.5
+        got = False
+        gold_amounts = [float(m.group(1)) for m in
+                        re.finditer(r"(\d+(?:\.\d+)?)\s*골드", clause)]
+        if gold_amounts and "저축한" not in clause \
+                and "모은 상태" not in clause \
+                and re.search(r"획득|얻|받|훔치|떨어뜨립니다", clause):
+            if "즉시" in clause and len(gold_amounts) > 1:
+                # '즉시 7골드, 이후 매 스테이지 7골드'는 즉시분과
+                # 반복분을 나눠 센다. 반복 횟수는 이후 스테이지 수다.
+                comps.append({"label": f"{gold_amounts[0]:g}골드 획득",
+                              "value": gold_amounts[0],
+                              "note": "즉시 골드"})
+                for amount in gold_amounts[1:]:
+                    comps.append(_est_comp(
+                        f"반복 {amount:g}골드",
+                        amount * max(0, occ - 1) * prob * spread,
+                        f"{occ_label} 추정, 분산 할인 (추정)"))
+            else:
+                for amount in gold_amounts:
+                    comps.append(_est_comp(
+                        f"반복 {amount:g}골드",
+                        amount * occ * prob * spread,
+                        f"{occ_label} 추정, 분산 할인 (추정)"))
+            got = True
+        xp_amounts = [float(x) for x in re.findall(
+            r"(\d+(?:\.\d+)?)\s*(?:의\s*)?경험치", clause)]
+        m_xp = re.search(r"경험치(?:를|을)?\s*(\d+(?:\.\d+)?)", clause)
+        if (m_xp or xp_amounts) and re.search(r"획득|얻|받", clause):
+            if "승리" in clause and "패배" in clause and xp_amounts:
+                xp = sum(xp_amounts) / len(xp_amounts)
+                prob = 1.0
+            elif m_xp:
+                xp = float(m_xp.group(1))
+            else:
+                xp = xp_amounts[0]
+            comps.append(_est_comp(
+                f"반복 경험치 {xp:g}",
+                xp * occ * prob * 0.35,
+                f"{occ_label} 추정, 후반 경험치 가치 하락 (추정)"))
+            got = True
+        # '즉시 새로고침 16회, 라운드마다 3회'는 즉시분과 반복분을
+        # 나눠 센다. 반복 횟수는 라운드마다 뒤 숫자를 쓴다.
+        m_r = re.search(r"라운드마다\s*(\d+)\s*회", clause) or \
+            re.search(r"(?:새로고침|리롤)(?:을|를)?\s*(\d+)?\s*회?", clause)
+        if m_r and re.search(r"획득|얻|받", clause) \
+                and "새로고침" in clause:
+            n_r = int(m_r.group(1)) if m_r.group(1) else 1
+            m_imm = re.search(
+                r"즉시[^.]{0,16}새로고침(?:을|를)?\s*(\d+)\s*회", clause)
+            if m_imm:
+                comps.append(_est_comp(
+                    f"새로고침 {m_imm.group(1)}회",
+                    reroll_value(cfg, int(m_imm.group(1))),
+                    "새로고침 한계 가치 (추정)"))
+            comps.append(_est_comp(
+                f"반복 새로고침 {n_r}회",
+                reroll_value(cfg, n_r * occ * prob, spread=True),
+                f"{occ_label} 추정, 한계 가치·활용 할인 (추정)"))
+            got = True
+        if got:
+            repeat_handled.add(clause)
+    # 피라미드 사기: 상대가 감염될수록 훔칠 상대가 줄어든다.
+    if "피라미드 사기" in t and "훔치" in t:
+        m_steal = re.search(r"(\d+)\s*골드를 훔치", t)
+        steal = float(m_steal.group(1)) if m_steal else 1
+        effective = {2: 6, 3: 5, 4: 4}.get(stage, 5)
+        comps.append(_est_comp(
+            "피라미드 사기 골드 훔치기", steal * effective,
+            "감염 확산으로 유효 전투 수 제한 (추정)"))
+        if "사기 상태인 플레이어 하나당" in t:
+            comps.append(_est_comp(
+                "사기 인원당 골드", rounds_left * 1.5 * 0.4,
+                "평균 사기 인원·분산 할인 (추정)"))
+        for clause in _clauses(t):
+            if "훔치" in clause or "사기 상태인 플레이어" in clause:
+                repeat_handled.add(clause)
+                handled_clauses.add(clause)
+    # 아이템 없는 챔피언 사망 시 골드 (다 쓸 데가 있다니까):
+    # 45%는 골드량이 아니라 확률이다.
+    if "사망하면" in t and "확률로" in t and "골드" in t:
+        m_p = re.search(r"(\d+(?:\.\d+)?)%\s*확률로\s*(\d+)\s*골드", t)
+        if m_p:
+            p = float(m_p.group(1)) / 100
+            amount = float(m_p.group(2))
+            comps.append(_est_comp(
+                "사망 시 골드", combats * 2 * p * amount * spread,
+                "전투당 아이템 없는 챔피언 사망 수 추정 (추정)"))
+            for clause in _clauses(t):
+                if "사망하면" in clause:
+                    handled_clauses.add(clause)
+    # 승리 시 생존자당 확률 골드 (댄스 파티)
+    if "생존한 챔피언 1명당" in t and "확률로" in t:
+        m_p = re.search(r"(\d+(?:\.\d+)?)%\s*확률로\s*(\d+)\s*골드", t)
+        m_bonus = re.search(r"안무가 1명당 확률이\s*(\d+)%", t)
+        if m_p:
+            p = float(m_p.group(1)) / 100
+            if m_bonus:
+                p += 2 * float(m_bonus.group(1)) / 100
+            survivors = _audit(cfg, "expected_survivors", default=3)
+            comps.append(_est_comp(
+                "승리 시 확률 골드",
+                combats * 0.5 * survivors * p * float(m_p.group(2))
+                * spread,
+                "생존 챔피언 수 추정, 분산 할인 (추정)"))
+            for clause in _clauses(t):
+                if "생존한 챔피언" in clause or "안무가 1명당" in clause:
+                    handled_clauses.add(clause)
+
+    # 골드 획득/손실 (증강 획득 문구의 등급 단어와 겹치지 않게 숫자+골드만)
+    # 임계값(50골드를 모은 상태)·상한(최대 80골드)·이자 설명
+    # (저축한 10골드당)·챔피언 가치(N골드 가치)는 획득이 아니다.
+    for clause in _clauses(t):
+        if clause in handled_clauses or clause in repeat_handled:
+            continue
         if repeat_gold and "처치" in clause and "회마다" in clause:
             continue
         if expedition and "강력한 보상" in clause:
             continue
         for m in re.finditer(r"(\d+(?:\.\d+)?)\s*골드", clause):
             amount = float(m.group(1))
-            if re.search(r"잃|소모|지불|차감", clause):
+            tail = clause[m.end():m.end() + 8]
+            head = clause[max(0, m.start() - 8):m.start()]
+            if "가치" in tail or "최대" in head or "저축한" in clause \
+                    or "모은 상태" in clause or "초과" in head \
+                    or "모으면" in tail:
+                continue
+            # 레벨 도달·탈락 조건 골드는 늦게 받으므로 지연 할인
+            m_level = re.search(r"(\d+)\s*레벨에 도달하면", clause)
+            m_elim = re.search(r"플레이어\s*(\d+)\s*명이 탈락하면", clause)
+            if m_level and re.search(r"획득|얻|받", clause):
+                delay_factor = {2: 0.35, 3: 0.45, 4: 0.6}.get(stage, 0.45)
+                comps.append(_est_comp(
+                    f"{m_level.group(1)}레벨 도달 {amount:g}골드",
+                    amount * 0.8 * delay_factor,
+                    "레벨 도달 확률·지연 할인 (추정)"))
+                continue
+            if m_elim and re.search(r"획득|얻|받", clause):
+                comps.append(_est_comp(
+                    f"탈락 후 {amount:g}골드", amount * 0.3,
+                    "탈락 시점 지연 할인 (추정)"))
+                continue
+            tail30 = clause[m.end():m.end() + 30]
+            if re.search(r"획득|얻|받|증가|떨어뜨립니다", tail30):
+                comps.append(_maybe_delay(apply_condition_discount(
+                    {"label": f"{amount:g}골드 획득", "value": amount},
+                    clause, cfg), clause, cfg, stage, round_num))
+            elif re.search(r"잃|소모|지불|차감", clause):
                 comps.append(apply_condition_discount(
                     {"label": f"{amount:g}골드 손실", "value": -amount},
                     clause, cfg))
-            elif re.search(r"획득|얻|받|증가", clause):
+            elif re.search(r"획득|얻|받|증가|떨어뜨립니다", clause):
                 comps.append(_maybe_delay(apply_condition_discount(
                     {"label": f"{amount:g}골드 획득", "value": amount},
                     clause, cfg), clause, cfg, stage, round_num))
 
-    # 경험치: 조건부 반복 vs 즉시
+    # 경험치: 조건부 반복 vs 즉시. '경험치를 20 얻습니다'처럼
+    # 조사가 붙은 형태와 '즉시 및 다음 N번' 반복을 잡는다.
     for clause in _clauses(t):
-        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:의\s*)?경험치", clause) or \
-            re.search(r"경험치\s*(\d+(?:\.\d+)?)", clause)
+        if clause in handled_clauses or clause in repeat_handled:
+            continue
+        m = re.search(r"경험치(?:를|을)?\s*(\d+(?:\.\d+)?)", clause) or \
+            re.search(r"(\d+(?:\.\d+)?)\s*(?:의\s*)?경험치", clause)
         if not m:
             continue
         xp = float(m.group(1))
-        if any(w in clause for w in CONDITION_WORDS):
+        m_rep = re.search(r"즉시 및 다음\s*(\d+)\s*번", clause)
+        if m_rep:
+            count = 1 + int(m_rep.group(1))
+            comps.append(_est_comp(
+                f"경험치 {xp:g} x {count}회",
+                xp * count * 0.55,
+                "반복 지급 지연·후반 가치 하락 (추정)"))
+        elif any(w in clause for w in CONDITION_WORDS):
             # 턴마다 조건을 채워야 받는 경험치는 남은 기회 턴 수와
             # 턴별 충족 확률·가치 감소를 반영해 합산한다.
             comps.append(turn_based_conditional_xp(
@@ -1268,45 +2432,93 @@ def parse_components(text, cfg, stage, tier, round_num=None):
                  "value": xp * cfg["xp_gold_each"]},
                 clause, cfg, stage, round_num))
 
-    # 리롤/새로고침
-    m = re.search(r"(?:리롤|새로고침)\s*(\d+)\s*회", t)
-    if m:
+    # 리롤/새로고침: '새로고침을 10회' 조사 형태 포함.
+    # 레벨 도달 조건 새로고침은 지연 할인한다.
+    for clause in _clauses(t):
+        if clause in handled_clauses or clause in repeat_handled:
+            continue
+        m = re.search(r"(?:리롤|새로고침)(?:을|를)?\s*(\d+)\s*회", clause)
+        if not m:
+            continue
         n = int(m.group(1))
-        clause = next((c for c in _clauses(t)
-                       if "리롤" in c or "새로고침" in c), "")
-        comps.append(_maybe_delay(apply_condition_discount(
-            {"label": f"새로고침 {n}회",
-             "value": n * cfg["reroll_gold_each"]}, clause, cfg),
-            clause, cfg, stage, round_num))
+        m_level = re.search(r"(\d+)\s*레벨에 도달하면", clause)
+        if m_level:
+            delay_factor = {2: 0.35, 3: 0.45, 4: 0.6}.get(stage, 0.45)
+            comps.append(_est_comp(
+                f"{m_level.group(1)}레벨 도달 새로고침 {n}회",
+                reroll_value(cfg, n) * 0.8 * delay_factor,
+                "레벨 도달 확률·지연 할인, 한계 가치 (추정)"))
+        else:
+            comp = {"label": f"새로고침 {n}회",
+                    "value": reroll_value(cfg, n)}
+            if n > 10:
+                comp = mark_estimated(comp, "새로고침 한계 가치")
+            comps.append(_maybe_delay(apply_condition_discount(
+                comp, clause, cfg), clause, cfg, stage, round_num))
 
     # 아이템 지급 (상징은 위에서 따로 셌으므로 제외)
     item_words = [("찬란한 아이템", "radiant"), ("유물 아이템", "artifact"),
                   ("완성 아이템", "completed"), ("조합 아이템", "component"),
-                  ("재료 아이템", "component"), ("뒤집개", "spatula"),
-                  ("프라이팬", "spatula")]
+                  ("재료 아이템", "component"), ("탱커 아이템", "completed"),
+                  ("임시 추천 아이템", "completed"),
+                  ("뒤집개", "spatula"), ("프라이팬", "spatula")]
     gained_component_count = 0
     gained_special_count = 0
     for word, key in item_words:
         # 획득 문장이 있는 절에서만 센다. '뒤집개 및 프라이팬이 스탯을
         # 얻습니다' 같은 스탯 문장을 아이템 지급으로 또 세지 않는다.
+        # 모루는 이름 보상에서 따로 세므로 여기서 또 세지 않는다.
         clause = next((c for c in _clauses(t)
-                       if word in c and re.search(r"획득|얻|받|모루", c)
+                       if word in c and re.search(r"획득|얻|받|선택", c)
+                       and "모루" not in c
+                       and c not in handled_clauses
                        and not _stat_kwargs(c)), "")
         if not clause:
             continue
+        # '조합 아이템 3개 중 1개를 선택'은 3개가 아니라 1개다.
+        m_choice = re.search(r"(\d+)\s*(?:개|가지)\s*중\s*(\d+)\s*개", clause)
         m = re.search(re.escape(word) + r"\s*(\d+)?\s*개?", clause)
         if not m:
             continue
-        n = int(m.group(1)) if m.group(1) else 1
+        n = int(m_choice.group(2)) if m_choice else (
+            int(m.group(1)) if m.group(1) else 1)
+        # '즉시 및 다음 N번 라운드 시작 시 조합 아이템 1개' 반복 지급
+        m_rep = re.search(r"즉시 및 다음\s*(\d+)\s*번", clause)
+        repeat_factor = 1.0
+        if m_rep:
+            repeat_factor = 1 + int(m_rep.group(1)) * 0.75
+        # '다음 N라운드 동안 복사본을 1개씩' 추가 지급
+        m_copy = re.search(r"다음\s*(\d+)\s*라운드 동안[^.]{0,24}복사본", t)
+        if m_copy and key == "component":
+            repeat_factor += int(m_copy.group(1)) * 0.85
+        # 마나 사용량마다 추가 조합 아이템 (얽힌 마법, 최대 3개)
+        if "마나를" in t and "추가로 조합 아이템" in t \
+                and key == "component":
+            repeat_factor += 1.5
         if key == "component":
             gained_component_count += n
         if key == "spatula":
             gained_special_count += n
         pts = cfg["item_points"][key]
+        # 'N개 중 M개 선택'·'~ 중 1개 선택'은 고를 수 있는 지급이라
+        # 선택 프리미엄 확률식(추정)을 곱한다. 선택지 수를 못 읽으면
+        # 설정의 기본 선택지 수를 쓴다.
+        premium = 1.0
+        if m_choice:
+            premium = choice_premium(cfg, key, int(m_choice.group(1)))
+        elif re.search(r"중\s*1개(?:를)?\s*선택", clause):
+            premium = choice_premium(cfg, key)
+        value = _round1(n * pts * stage_base * repeat_factor * premium)
         comp = {"label": f"{word} {n}개",
-                "value": _round1(n * pts * stage_base),
+                "value": value,
                 "note": f"아이템 {pts:g}점 x 스테이지 기준값 "
-                        f"{stage_base:g} = {_round1(n * pts * stage_base):g}점"}
+                        f"{stage_base:g} = {value:g}점"}
+        if premium != 1.0:
+            comp = mark_estimated(comp, "선택 프리미엄 확률식")
+            comp["choice_premium"] = round(premium, 3)
+            comp["note"] += f" (선택 프리미엄 {premium:.2f}배, 추정)"
+        if repeat_factor != 1.0:
+            comp = mark_estimated(comp, "반복 지급 지연·완료 확률")
         comps.append(_maybe_delay(apply_condition_discount(
             comp, clause, cfg), clause, cfg, stage, round_num))
         if key == "spatula":
@@ -1342,15 +2554,89 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             cfg, stage, item_count=item_count, round_num=round_num,
             pool=pool))
 
+    # 유물 선택 (휴대용 대장간): '유물 4개 중 1개를 선택'
+    _m_artifact_choice = re.search(r"유물\s*(\d+)개\s*중\s*1개를\s*선택", t)
+    if _m_artifact_choice:
+        _premium = choice_premium(cfg, "artifact",
+                                  int(_m_artifact_choice.group(1)))
+        _comp = {"label": "유물 선택 1개",
+                 "value": _round1(cfg["item_points"]["artifact"]
+                                  * stage_base * _premium),
+                 "note": f"유물 평균 가치 x 선택 프리미엄 "
+                         f"{_premium:.2f}배 (추정)"}
+        _comp = mark_estimated(_comp, "선택 프리미엄 확률식")
+        _comp["choice_premium"] = round(_premium, 3)
+        comps.append(_comp)
+    # 능력치 강화 소모품 반복 지급
+    m_cons = re.search(r"(\d+)\s*라운드마다 능력치 강화 소모품\s*(\d+)개", t)
+    if m_cons:
+        every, n_cons = int(m_cons.group(1)), int(m_cons.group(2))
+        count = n_cons * (1 + rounds_left / every)
+        comps.append(_est_comp(
+            "능력치 강화 소모품", count * 1.2 * spread / 0.55 * 0.7,
+            "소모품 개당 가치·지연 할인 (추정)"))
+    # 매 스테이지 상징 반복 (유연함)
+    if "매 스테이지 시작 시 무작위 상징" in t:
+        factor, _fit, _res = emblem_deck_fit_factor(cfg, stage)
+        extra = max(0, 5 - stage) * cfg["item_points"]["completed"] \
+            * stage_base * factor * 0.7
+        comps.append(_est_comp(
+            "스테이지마다 상징", extra,
+            "상징 덱 적합·지연 할인 (추정)"))
+    # 도적의 장갑 최적화 (행운의 장갑)
+    if "도적의 장갑이 항상" in t and "최적의 아이템" in t:
+        comps.append(_est_comp(
+            "도적의 장갑 최적화", stage_base * 1.2,
+            "최적 아이템 보장 추가 가치 (추정)"))
+    # 최대 체력 비례 회복·피해·보호막: % 수치를 골드로 그대로
+    # 읽지 않고 기준 체력 900(추정)으로 환산해 대상·시점 할인.
+    for clause in _clauses(t):
+        if clause in handled_clauses:
+            continue
+        for m in re.finditer(
+                r"최대 체력의\s*(\d+(?:\.\d+)?)%[^.]{0,20}"
+                r"(회복|고정 피해|마법 피해|보호막|피해)", clause):
+            pct = float(m.group(1))
+            factor = 0.35
+            if "12초 후" in clause:
+                factor = 0.5
+            if "3초마다" in clause or "4초마다" in clause \
+                    or "5초마다" in clause:
+                factor = 0.8
+            value = pct / 100 * 900 / cfg["stat_points"]["hp_per_point"] \
+                * factor
+            comps.append(_est_comp(
+                f"최대 체력 {pct:g}% {m.group(2)}", value,
+                "기준 체력·대상·시점 할인 (추정)"))
+        m_heal = re.search(r"잃은 체력의\s*(\d+(?:\.\d+)?)%만큼 회복",
+                           clause)
+        if m_heal:
+            pct = float(m_heal.group(1))
+            comps.append(_est_comp(
+                f"잃은 체력 {pct:g}% 회복",
+                pct / 100 * 450 / cfg["stat_points"]["hp_per_point"] * 0.8,
+                "잃은 체력 평균·대상 할인 (추정)"))
+
     # 재즈 특성 배율(이거나 들어봐)은 특성 보너스 기준으로 따로
     # 계산한다. 배율 수치는 _stat_kwargs가 지우므로 중복되지 않는다.
     jazz_comp = _jazz_multiplier_component(t, cfg, stage)
     if jazz_comp:
         comps.append(jazz_comp)
 
-    stat_comp = _stat_component(t, cfg, stage, tier, round_num)
-    if stat_comp:
-        comps.append(stat_comp)
+    # 이름 아이템 자체의 스탯 설명(힘의 성배·지크의 전령 오라)은
+    # 아이템 가치에 이미 포함돼 있어 또 세지 않는다. 영구 누적·
+    # 조건부 추가 스탯은 증강 추가분이라 센다.
+    if not skip_stat:
+        stat_clause = next((c for c in _clauses(t) if _stat_kwargs(c)), "")
+        item_aura = (
+            any(name in t for name in _NAMED_ITEMS)
+            and ("장착 유닛과" in stat_clause
+                 or "같은 열의 아군" in stat_clause)
+            and "영구" not in t)
+        if not item_aura:
+            stat_comp = _stat_component(t, cfg, stage, tier, round_num)
+            if stat_comp:
+                comps.append(stat_comp)
 
     def order(comp):
         label = comp.get("label", "")
@@ -1424,12 +2710,21 @@ def parse_offer(text, cfg=None, stage=2, tier="silver", round_num=None):
             return {"kind": "item", "kwargs": {key: count}, "raw": text}
     if not nums:
         return None
-    if "리롤" in t or "새로고침" in t:
-        return {"kind": "money", "kwargs": {"rerolls": nums[0]}, "raw": text}
-    if "경험치" in t:
-        return {"kind": "money", "kwargs": {"xp": nums[0]}, "raw": text}
-    if "골드" in t:
-        return {"kind": "money", "kwargs": {"gold": nums[0]}, "raw": text}
+    # 첫 숫자를 무조건 골드/경험치로 읽으면 '45% 확률로 1골드'의
+    # 45를 골드로 오독한다. 단위가 붙은 숫자만 쓴다.
+    m_r = re.search(r"(?:리롤|새로고침)(?:을|를)?\s*(\d+)\s*회", t)
+    if m_r:
+        return {"kind": "money",
+                "kwargs": {"rerolls": float(m_r.group(1))}, "raw": text}
+    m_xp = re.search(r"경험치(?:를|을)?\s*(\d+(?:\.\d+)?)", t) or \
+        re.search(r"(\d+(?:\.\d+)?)\s*(?:의\s*)?경험치", t)
+    if m_xp:
+        return {"kind": "money",
+                "kwargs": {"xp": float(m_xp.group(1))}, "raw": text}
+    m_gold = re.search(r"(\d+(?:\.\d+)?)\s*골드", t)
+    if m_gold and "%" not in t[max(0, m_gold.start() - 4):m_gold.start()]:
+        return {"kind": "money",
+                "kwargs": {"gold": float(m_gold.group(1))}, "raw": text}
     stat_keys = [("공격력", "ad"), ("주문력", "ap"), ("공격 속도", "attack_speed"),
                  ("공격속도", "attack_speed"), ("피해 증폭", "amp"),
                  ("체력", "hp"), ("내구력", "durability"),
@@ -1553,6 +2848,40 @@ def find_named(text, tier_data, section):
     return found
 
 
+def _apply_partial_estimate(r, calc):
+    """챔피언 지급만 잡히고 본효과가 수치화 안 되는 항목 보정.
+
+    영웅 변환·전리품처럼 본효과를 숫자로 못 바꾸는 증강은
+    챔피언 값만으로 0.1~2점이 돼 과소평가된다. 등록 데이터가
+    추정(estimate) 등급이고 구성요소가 챔피언 지급뿐이면
+    기준값에 메타 티어 계수를 곱한 추정값으로 바꾼다 (추정).
+    """
+    if not r or r.get("value") is None or not calc:
+        return r
+    if calc.get("calculable") not in ("estimate", "unquantified",
+                                      "partial"):
+        return r
+    breakdown = r.get("breakdown") or []
+    if not breakdown or len(breakdown) > 2:
+        return r
+    if not all("획득" in b.get("label", "") for b in breakdown):
+        return r
+    avg = r.get("avg")
+    if not avg or r["value"] / avg >= 0.35:
+        return r
+    factor = {"S": 1.1, "A": 1.05, "B": 0.95, "C": 0.85,
+              "D": 0.75}.get(calc.get("meta_tier"), 0.95)
+    value = _round1(avg * factor)
+    out = _result(r.get("kind") or "composite", value, avg)
+    out["estimated"] = True
+    out["breakdown"] = breakdown + [_est_comp(
+        "본효과 추정 보정", value - r["value"],
+        "수치화 안 되는 본효과를 메타 티어 기준으로 추정 (추정)")]
+    out["notes"] = list(r.get("notes") or []) + [
+        "본효과는 수치화할 수 없어 메타 티어 기준 추정값으로 보정함 (추정)"]
+    return out
+
+
 def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samples=None):
     """OCR 전체 글자를 후보 3개 + 아이템 목록으로 분석한다.
 
@@ -1576,8 +2905,13 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
     # 전체 증강 계산 방식 데이터(augment_calculations)의 이름 전부
     effects = load_patch_data().get("augment_effects", {})
     calc_names = [e["name_ko"] for e in augment_calculation_entries()]
+    # 확정 점수표에만 있는 이름(4단계 집중 등)과 별칭(초대격변)도 찾는다.
+    score_names = [e["name"] for e in augment_stage_score_entries()]
+    aliases = load_patch_data().get("augment_stage_scores", {}) \
+        .get("aliases", {})
     known = list(dict.fromkeys(
-        list(tier_data.get("augments", {})) + list(effects) + calc_names))
+        list(tier_data.get("augments", {})) + list(effects) + calc_names
+        + score_names + list(aliases)))
     aug_names = find_named(text, {"augments": {n: None for n in known}},
                            "augments")
 
@@ -1625,21 +2959,35 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             # 조건부 효과는 parse_components가 충족 확률을 곱한다.
             offer = parse_offer(calc["effect_ko"], cfg, stage, cand_tier,
                                 round_num)
-        if not offer:
+        # 등장 라운드별 확정 점수표가 있으면 설명 파싱보다 우선한다.
+        override = (_apply_stage_score_override(
+            cfg, stage, cand_tier, name, round_num)
+            or _apply_provisional_estimate(cfg, stage, cand_tier, name)
+            ) if name else None
+        if not offer and not override:
             continue
-        r = evaluate_offer(cfg, stage, cand_tier, offer)
+        r = override or _apply_partial_estimate(
+            evaluate_offer(cfg, stage, cand_tier, offer), calc)
         candidates.append({
-            "name": name, "kind": offer["kind"], "raw": raw,
+            "name": name,
+            "kind": offer["kind"] if offer else r["kind"], "raw": raw,
+            "stage_score": r.get("stage_score"),
+            "offered_stages": augment_offered_stages(name, cand_tier),
             "tier": cand_tier,
             "value": r["value"], "avg": r["avg"], "diff": r["diff"],
             "confirmed_value": r.get("confirmed_value"),
             "unconfirmed_count": r.get("unconfirmed_count", 0),
             "estimated": r.get("estimated", False),
+            "confidence": r.get("confidence"),
+            "score_range": r.get("score_range"),
+            "provisional": bool(r.get("provisional")),
+            "dominance_unconfirmed": False,
             "diff_label": r["diff_label"], "ratio": r["ratio"],
             "value_tier": value_tier(cfg, r["ratio"]),
             "verdict": verdict(r["ratio"]),
             "meta_tier": (meta_tier_of(tier_data, name) if name else None)
-                         or (calc.get("meta_tier") if calc else None),
+                         or (calc.get("meta_tier") if calc else None)
+                         or r.get("meta_tier"),
             "breakdown": r.get("breakdown", []),
             "notes": r.get("notes", []),
             "calculation": ({k: calc.get(k) for k in
@@ -1667,26 +3015,39 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             offer = (parse_offer(calc["effect_ko"], cfg, stage, cand_tier,
                                  round_num)
                      if calc and calc.get("effect_ko") else None)
-            if offer:
-                r = evaluate_offer(cfg, stage, cand_tier, offer)
+            override = (_apply_stage_score_override(
+                cfg, stage, cand_tier, n, round_num)
+                or _apply_provisional_estimate(cfg, stage, cand_tier, n))
+            if offer or override:
+                r = override or _apply_partial_estimate(
+                    evaluate_offer(cfg, stage, cand_tier, offer), calc)
                 candidates.append({
-                    "name": n, "kind": offer["kind"], "raw": n,
+                    "name": n,
+                    "kind": offer["kind"] if offer else r["kind"],
+                    "raw": n,
+                    "stage_score": r.get("stage_score"),
+                    "offered_stages": augment_offered_stages(n, cand_tier),
                     "tier": cand_tier,
                     "value": r["value"], "avg": r["avg"], "diff": r["diff"],
             "confirmed_value": r.get("confirmed_value"),
             "unconfirmed_count": r.get("unconfirmed_count", 0),
             "estimated": r.get("estimated", False),
+            "confidence": r.get("confidence"),
+            "score_range": r.get("score_range"),
+            "provisional": bool(r.get("provisional")),
+            "dominance_unconfirmed": False,
                     "diff_label": r["diff_label"], "ratio": r["ratio"],
                     "value_tier": value_tier(cfg, r["ratio"]),
                     "verdict": verdict(r["ratio"]),
                     "meta_tier": meta_tier_of(tier_data, n)
-                                 or (calc.get("meta_tier") if calc else None),
+                                 or (calc.get("meta_tier") if calc else None)
+                                 or r.get("meta_tier"),
                     "breakdown": r.get("breakdown", []),
                     "notes": r.get("notes", []),
-                    "calculation": {k: calc.get(k) for k in
-                                    ("methods", "conditional", "delay_turns",
-                                     "random", "repeat", "calculable",
-                                     "formula")},
+                    "calculation": ({k: calc.get(k) for k in
+                                     ("methods", "conditional", "delay_turns",
+                                      "random", "repeat", "calculable",
+                                      "formula")} if calc else None),
                     "recommended": False,
                 })
             else:
@@ -1711,7 +3072,23 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
 
     scored = [c for c in candidates if c["ratio"] is not None]
     if scored:
-        max(scored, key=lambda c: c["ratio"])["recommended"] = True
+        top = max(scored, key=lambda c: c["ratio"])
+        # 임시 추정 범위가 다른 후보 점수·범위와 겹치면 우세 미확인이라
+        # 추천 표시를 붙이지 않는다(회의실 합의).
+        def _range_of(c):
+            rng = c.get("score_range")
+            return (rng[0], rng[1]) if rng else (c["value"], c["value"])
+        top_lo, top_hi = _range_of(top)
+        overlap = [c for c in scored if c is not top
+                   and _range_of(c)[0] <= top_hi
+                   and top_lo <= _range_of(c)[1]
+                   and (top.get("score_range") or c.get("score_range"))]
+        if overlap:
+            top["dominance_unconfirmed"] = True
+            for c in overlap:
+                c["dominance_unconfirmed"] = True
+        else:
+            top["recommended"] = True
 
     items = []
     for name in find_named(text, tier_data, "items"):

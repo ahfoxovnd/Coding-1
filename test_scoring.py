@@ -4,6 +4,15 @@ import scoring
 cfg = scoring.load_config()
 td = scoring.load_tier_data()
 
+
+def _parsed(name, stage, tier):
+    """확정 점수표 오버라이드를 빼고 등록 효과 문구 파싱 결과만 낸다."""
+    calc = scoring.augment_calculation_of(name, stage)
+    offer = scoring.parse_offer(calc["effect_ko"], cfg, stage, tier,
+                                1 if stage == 2 else 2)
+    return scoring._apply_partial_estimate(
+        scoring.evaluate_offer(cfg, stage, tier, offer), calc)
+
 # 가치 티어: 평균 대비 S130/A110/B90/C70
 assert scoring.value_tier(cfg, 1.35) == 'S'
 assert scoring.value_tier(cfg, 1.15) == 'A'
@@ -32,8 +41,9 @@ assert c[0]["diff"] == 10 and c[0]["diff_label"] == "+10점 이득", c[0]
 # 팀 전체 공격력 20% = 20점, 조합 3개 x 스테이지 기준값 5 = 15점.
 assert c[1]["value"] == 20 and c[1]["avg"] == 10
 assert c[1]["diff"] == 10 and c[1]["diff_label"] == "+10점 이득", c[1]
-assert c[2]["kind"] == "composite" and c[2]["value"] == 15 and c[2]["avg"] == 10
-assert c[2]["diff"] == 5 and c[2]["diff_label"] == "+5점 이득", c[2]
+# 판도라의 대기석은 2-1 확정 점수표(7점)가 설명 파싱보다 우선한다.
+assert c[2]["kind"] == "composite" and c[2]["value"] == 7.0 and c[2]["avg"] == 10
+assert c[2]["diff"] == -3.0 and c[2]["diff_label"] == "-3점 손해", c[2]
 # 손해·동일·미확인 표시
 assert scoring.diff_label(-3) == "-3점 손해"
 assert scoring.diff_label(0) == "0점 (기준과 같음)"
@@ -95,7 +105,7 @@ c4 = {x["name"]: x for x in r4["candidates"]}
 assert c4["뻗어가는 뿌리"]["value"] == 12.6, c4
 assert c4["뻗어가는 뿌리"]["estimated"], c4
 assert c4["뻗어가는 뿌리"]["value_tier"] == "C", c4
-_imm, _delayed = c4["뻗어가는 뿌리"]["breakdown"]
+_imm, _delayed = _parsed("뻗어가는 뿌리", 2, "gold")["breakdown"]
 assert _imm["value"] == 6.8 and _imm["estimated"], _imm
 assert _delayed["delay_turns"] == 3 and _delayed["arrival"] == "2-4", _delayed
 assert _delayed["value"] == 5.8, _delayed
@@ -106,7 +116,7 @@ assert _r["candidates"][0]["value"] is not None, _r
 # 챔피언 4명 + 조건부 경험치(추정)까지 점수로 계산한다.
 assert c4["어수선한 마음"]["value"] == 19.8, c4
 assert c4["어수선한 마음"]["estimated"], c4
-_xp = [b for b in c4["어수선한 마음"]["breakdown"]
+_xp = [b for b in _parsed("어수선한 마음", 2, "gold")["breakdown"]
        if "경험치" in b["label"]][0]
 assert _xp["value"] == 15.8 and _xp["per_turn_xp"] == 3, _xp
 assert scoring.effective_remaining_turns(cfg, 2, 1) == 20.5
@@ -141,7 +151,8 @@ assert len(_r["candidates"][0]["breakdown"]) == 1, _r
 assert c4["무작위 상자 II"]["tier"] == "gold" and c4["무작위 상자 II"]["avg"] == 15, c4
 assert c4["무작위 상자 II"]["value"] == 17, c4
 assert c4["무작위 상자 II"]["meta_tier"] == "S", c4
-assert [b["value"] for b in c4["무작위 상자 II"]["breakdown"]] == [25, -8]
+assert [b["value"] for b in
+        _parsed("무작위 상자 II", 2, "gold")["breakdown"]] == [25, -8]
 
 # 판도라의 아이템 II++ (4-2 골드, 기준 30점): 조합 2개 20 + 7골드 +
 # 대기석 변환 6.1(추정) = 33.1점.
@@ -160,7 +171,8 @@ _pandora = c5["판도라의 아이템 II++"]
 assert _pandora["tier"] == "gold" and _pandora["avg"] == 30, _pandora
 assert _pandora["value"] == 33.1 and _pandora["estimated"], _pandora
 assert _pandora["value_tier"] == "A" and _pandora["meta_tier"] == "S+", _pandora
-_transform = [b for b in _pandora["breakdown"]
+_transform = [b for b in
+              _parsed("판도라의 아이템 II++", 4, "gold")["breakdown"]
               if "대기석 변환" in b["label"]][0]
 assert _transform["value"] == 6.1 and _transform["estimated"], _transform
 assert _transform["transform_pool"] == "standard_component", _transform
@@ -181,38 +193,42 @@ assert scoring.bench_item_transform_factor(
     cfg, 4, item_count=2, round_num=2)[0] is not None
 
 # 이 몸 등장: 스탯 30점 x 한 명 계수 0.75(메인 딜러 딜 70~80% 중간값)
-# - 이동 제약 10% + 처치 골드 10.5 = 30.7점.
+# - 이동 제약 10% + 처치 골드 5.7(분산 할인 추정) = 25.9점.
 _body = c5["이 몸 등장"]
-assert _body["value"] == 30.7 and _body["estimated"], _body
-assert _body["value_tier"] == "B", _body
+assert _body["value"] == 25.9 and _body["estimated"], _body
+assert _body["value_tier"] == "C", _body
 assert _body["meta_tier"] == "A", _body
-_body_stat, _body_gold = _body["breakdown"]
+_body_stat, _body_gold = _parsed("이 몸 등장", 4, "gold")["breakdown"]
 assert _body_stat["combat_points"] == 30, _body_stat
 assert _body_stat["scope_factor"] == 0.75, _body_stat
 assert _body_stat["value"] == 20.2, _body_stat
 assert _body_stat["movement_restriction"], _body_stat
 assert _body_stat["movement_penalty"] == 2.3, _body_stat
-assert _body_gold["value"] == 10.5, _body_gold
+assert _body_gold["value"] == 5.7, _body_gold
 assert _body_gold["takedowns_per_gold"] == 5, _body_gold
 assert "남은 9.5라운드" in " ".join(_body_gold.get("short_notes",[])), _body_gold
 assert "라운드당 5.5관여" in " ".join(_body_gold.get("short_notes",[])), _body_gold
 assert "판" not in " ".join(_body_gold.get("short_notes",[])), _body_gold
 
-# U.R.F: 뒤집개 20 + 상징 고점·왕관 4(추정) - 아이템 칸 20(추정,
-# 완성 아이템 가치 전부) + 보유자 스탯 44 x 0.75 = 37점.
+# U.R.F 파서 값: 뒤집개 20 + 상징 고점·왕관 4(추정) - 아이템 칸 20(추정,
+# 완성 아이템 가치 전부) + 보유자 스탯 44 x 0.75 x 덱 적합
+# 0.52(4스테이지, 추정) = 21.2점. 표시는 아이템 비교 재계산 확정
+# 점수 30점(완성템 1.5개분, 4-2)이 우선한다.
 _urf = c5["U.R.F"]
-assert _urf["value"] == 37 and _urf["estimated"], _urf
-assert _urf["value_tier"] == "A" and _urf["meta_tier"] == "A", _urf
-_urf_item = [b for b in _urf["breakdown"] if b["label"] == "뒤집개 1개"][0]
-_urf_upside = [b for b in _urf["breakdown"] if "상징 고점" in b["label"]][0]
-_urf_slot = [b for b in _urf["breakdown"] if b.get("item_slot_cost")][0]
-_urf_stat = [b for b in _urf["breakdown"] if "보유자 스탯" in b["label"]][0]
+assert _urf["value"] == 30.0 and _urf["estimated"], _urf
+assert _urf["value_tier"] == "B" and _urf["meta_tier"] == "A", _urf
+_urf_parsed = _parsed("U.R.F", 4, "gold")
+assert _urf_parsed["value"] == 21.2, _urf_parsed
+_urf_item = [b for b in _urf_parsed["breakdown"] if b["label"] == "뒤집개 1개"][0]
+_urf_upside = [b for b in _urf_parsed["breakdown"] if "상징 고점" in b["label"]][0]
+_urf_slot = [b for b in _urf_parsed["breakdown"] if b.get("item_slot_cost")][0]
+_urf_stat = [b for b in _urf_parsed["breakdown"] if "보유자 스탯" in b["label"]][0]
 assert _urf_item["value"] == 20, _urf_item
 assert _urf_upside["value"] == 4 and _urf_upside["estimated"], _urf_upside
 assert _urf_slot["value"] == -20 and _urf_slot["estimated"], _urf_slot
 assert _urf_stat["combat_points"] == 44, _urf_stat
-assert _urf_stat["scope_factor"] == _body_stat["scope_factor"], _urf_stat
-assert _urf_stat["value"] == 33, _urf_stat
+assert _urf_stat["scope_factor"] == 0.39, _urf_stat
+assert _urf_stat["value"] == 17.2, _urf_stat
 
 # 이거나 들어봐: 220%는 피해 증폭 +220%가 아니라 재즈 특성 보너스
 # (활성 특성 하나당 체력·피해 증폭 2재즈 1%, 3재즈 1.5%)의 배율이다.
@@ -226,35 +242,76 @@ _jazz = scoring.analyze_screen_text(cfg, td, "2-1\n이거나 들어봐",
 _jazz = _jazz["candidates"][0]
 assert _jazz["value"] == 13.8 and _jazz["avg"] == 15, _jazz
 assert _jazz["diff"] == -1.2 and _jazz["estimated"], _jazz
-assert [b["value"] for b in _jazz["breakdown"]] == [5, 8.8], _jazz
+assert [b["value"] for b in
+        _parsed("이거나 들어봐", 2, "gold")["breakdown"]] == [5, 8.8]
 _jazz3 = scoring.analyze_screen_text(cfg, td, "3-2\n이거나 들어봐",
                                      stage=3, tier="gold")
 assert _jazz3["candidates"][0]["value"] == 20.9, _jazz3
 assert _jazz3["candidates"][0]["avg"] == 21, _jazz3
 
 # 특성 한정 스탯은 팀 전체가 아니라 예상 해당 인원/팀 인원만 반영한다.
-# 밤새도록 락: 락 챔피언만 공격력·주문력 10%라 원점수 10점에
-# 2스테이지 예상 3명/팀 6명(추정)을 곱해 5점이다.
+# 밤새도록 락: 락 챔피언만 공격력·주문력 10%(누적 포함 원점수
+# 15점)에 2스테이지 예상 3명/팀 6명(추정)을 곱해 7.5점,
+# 바루스·올라프·카밀 6점을 더해 13.5점이다.
 _rock = scoring.analyze_screen_text(cfg, td, "2-1\n밤새도록 락",
                                     stage=2, tier="gold")["candidates"][0]
-assert _rock["value"] == 5.0 and _rock["estimated"], _rock
-assert _rock["breakdown"][0]["scope"] == "trait_limited", _rock
+assert _rock["value"] == 13.5 and _rock["estimated"], _rock
+_rock_stat = [b for b in _parsed("밤새도록 락", 2, "gold")["breakdown"]
+              if "스탯" in b["label"]][0]
+assert _rock_stat["scope"] == "trait_limited", _rock
 # 팀 전체 스탯(영원한 브론즈)은 특성 한정으로 깎지 않는다.
 _bronze = scoring.analyze_screen_text(cfg, td, "2-1\n영원한 브론즈",
                                       stage=2, tier="silver")["candidates"][0]
 assert _bronze["breakdown"][0]["scope"] == "team", _bronze
 
 # 탐사: 33골드는 골드 손실이 아니라 잃어야 하는 챔피언 가치다.
-# 보상 15골드+5단계 2명+조합 모루+걸작 업그레이드 = 45점(2-1 기준),
-# 희생 33골드를 빼고 완료 확률 85%·12라운드 지연(추정)을 적용하면
-# 4.3점 + 즉시 3단계 챔피언 3점 = 7.3점 (실버 기준 10점).
+# 표시는 모루 재계산 확정 점수 7.8점(조합 모루 x1.25 반영)이 우선한다.
+# 파서 값은 보상 15골드+5단계 2명+조합 모루(선택 프리미엄 확률식
+# 약 1.248배, 추정)+걸작 업그레이드에서 희생 33골드를 빼고 완료
+# 확률 85%·12라운드 지연(추정)을 적용한 4.9점 + 즉시 3단계 챔피언
+# 3점 = 7.9점이다.
 _exp = scoring.analyze_screen_text(cfg, td, "2-1\n탐사",
                                    stage=2, tier="silver")
 _exp = _exp["candidates"][0]
-assert _exp["value"] == 7.3 and _exp["avg"] == 10, _exp
-assert _exp["diff"] == -2.7 and _exp["estimated"], _exp
-assert [b["value"] for b in _exp["breakdown"]] == [3, 4.3], _exp
-assert all("33골드 손실" not in b["label"] for b in _exp["breakdown"])
+assert _exp["value"] == 7.8 and _exp["avg"] == 10, _exp
+assert _exp["diff"] == -2.2 and _exp["estimated"], _exp
+_exp_parsed = _parsed("탐사", 2, "silver")
+assert [b["value"] for b in _exp_parsed["breakdown"]] == [3, 4.9]
+assert all("33골드 손실" not in b["label"]
+           for b in _exp_parsed["breakdown"])
+
+# 극단값 감사(2026-12-20): 숫자 오독 회귀 테스트
+def _audit_value(name, stage, tier):
+    _r = scoring.analyze_screen_text(
+        cfg, td, f"{stage}-{'1' if stage == 2 else '2'}\n{name}",
+        stage=stage, tier=tier)
+    return _r["candidates"][0]
+# 투자++: 50골드 임계값·초과 10골드를 획득으로 읽지 않는다.
+assert _audit_value("투자++", 2, "prismatic")["value"] == 57.8
+# 훈련 봇 변환: 체력 1150을 스탯으로 세지 않는다.
+assert _audit_value("훈련 봇 변환", 2, "silver")["value"] == 11.0
+# 황금 드래곤: 유물 가치 - 팀 슬롯 손실 + 골드 생성.
+assert _audit_value("황금 드래곤", 2, "gold")["value"] == 9.0
+# 출세가도·투자자 관리+: 배율·반복 보상을 센다.
+assert _audit_value("출세가도", 2, "prismatic")["value"] == 22.4
+assert _audit_value("투자자 관리+", 2, "gold")["value"] == 15.0
+# 행운의 기운+: 동전 추가 골드만 50% 할인한다.
+assert _audit_value("행운의 기운+", 2, "silver")["value"] == 21.0
+# 다 쓸 데가 있다니까·프리즘 티켓: %를 골드로 읽지 않는다.
+assert _audit_value("다 쓸 데가 있다니까", 2, "silver")["value"] == 10.1
+# 프리즘 티켓은 재계산 확정 점수 29점(2-1)이 파서 값 25.6점보다 우선.
+assert _audit_value("프리즘 티켓", 2, "prismatic")["value"] == 29.0
+assert _parsed("프리즘 티켓", 2, "prismatic")["value"] == 25.6
+# 대출: 다음 증강 등급 하락 차감. 증강된 힘 4-2는 0점이 맞다.
+assert _audit_value("대출 선지급+", 2, "gold")["value"] == 26.0
+assert _audit_value("증강된 힘", 4, "silver")["value"] == 0
+# 배율 표기 환산
+assert abs(scoring._stat_kwargs(
+    "공격 속도를 1.15 얻습니다")["attack_speed"] - 15) < 0.01
+assert abs(scoring._stat_kwargs(
+    "최대 체력을 1.17 얻습니다")["hp"] - 153) < 0.01
+assert abs(scoring._stat_kwargs(
+    "내구력을 0.97 얻습니다")["durability"] - 3) < 0.01
 
 print("모든 테스트 통과")
 
@@ -293,3 +350,100 @@ assert _name_only["candidates"][0]["name"] == "이 몸 등장", _name_only
 assert _name_only["candidates"][0]["value"] is not None, _name_only
 assert _name_only["candidates"][0]["calculation"]["methods"], _name_only
 print("전체 증강 데이터 테스트 통과")
+
+# 등장 라운드별 확정 점수표(2026-12-20, patch_data data_version 16)
+assert scoring.load_patch_data()["data_version"] == 16
+_stage_scores = scoring.augment_stage_score_entries()
+assert len(_stage_scores) == 500, len(_stage_scores)
+assert sum(1 for e in _stage_scores if e.get("recalculated")) == 58
+assert scoring.augment_offered_stages("하나, 둘, 다섯!", "silver") == ["4-2"]
+assert scoring.augment_offered_stages("권투 교습", "silver") == ["3-2", "4-2"]
+# 권투 교습 재계산(기본 아이템 비교 기준): 챔피언 체력 허리띠
+# 기준 3-2 11.2점(C), 4-2 20점(B). 등장하지 않는 2-1은 확정
+# 점수표가 적용되지 않고 기존 파싱으로 폴백한다.
+_box3 = scoring.analyze_screen_text(cfg, td, "3-2\n권투 교습",
+                                    stage=3, tier="silver")["candidates"][0]
+assert _box3["value"] == 11.2 and _box3["value_tier"] == "C", _box3
+assert _box3["diff"] == -2.8 and _box3["estimated"], _box3
+_box4 = scoring.analyze_screen_text(cfg, td, "4-2\n권투 교습",
+                                    stage=4, tier="silver")["candidates"][0]
+assert _box4["value"] == 20.0 and _box4["value_tier"] == "B", _box4
+assert _box4["diff"] == 0.0, _box4
+# 수호자의 호의 모루 재계산: 조합 모루 6.3점 x 유효 2.2개 = 13.7점.
+_guard = scoring.analyze_screen_text(
+    cfg, td, "2-1\n수호자의 호의", stage=2,
+    tier="gold")["candidates"][0]
+assert _guard["value"] == 13.7 and _guard["diff"] == -1.3, _guard
+assert _guard["value_tier"] == "B" and _guard["estimated"], _guard
+_box2 = scoring.analyze_screen_text(cfg, td, "2-1\n권투 교습",
+                                    stage=2, tier="silver")["candidates"][0]
+assert _box2["stage_score"] is None, _box2
+# 별칭 초대격변은 판도라의 상자(3-2 프리즘 39.9점)로 계산한다.
+_alias = scoring.analyze_screen_text(cfg, td, "3-2\n초대격변",
+                                     stage=3, tier="prismatic")
+assert _alias["candidates"][0]["value"] == 39.9, _alias
+# 확정 점수표에만 있던 이름도 이름만으로 계산한다.
+_new = scoring.analyze_screen_text(cfg, td, "3-2 골드\n4단계 집중",
+                                   stage=3, tier="gold")
+assert _new["candidates"][0]["value"] == 20.0, _new
+# 버섯 한 다발은 실버·골드 중복 표기라 머리글 등급으로 행을 고른다.
+_mush_gold = scoring.analyze_screen_text(
+    cfg, td, "2-1 골드\n버섯 한 다발", stage=2,
+    tier="gold")["candidates"][0]
+assert _mush_gold["tier"] == "gold" and _mush_gold["diff"] == -0.5, _mush_gold
+assert _mush_gold["value"] == 14.5, _mush_gold
+_mush_silver = scoring.analyze_screen_text(
+    cfg, td, "2-1 실버\n버섯 한 다발", stage=2,
+    tier="silver")["candidates"][0]
+assert _mush_silver["tier"] == "silver" and _mush_silver["diff"] == 4.5, \
+    _mush_silver
+assert _mush_silver["value"] == 14.5, _mush_silver
+print("확정 점수표 테스트 통과")
+
+# 선택 프리미엄 확률식(회의실 합의): 고정 배수가 아니라 원하는 종류
+# 수·선택지 수·잔존가치로 계산한다. 조합 모루(8종 중 원하는 3종,
+# 4개 선택, 잔존가치 0.65)는 약 1.248배로 표 x1.25와 맞는다(추정).
+assert abs(scoring.choice_premium(cfg, "component") - 1.248) < 0.001
+assert abs(scoring.choice_premium(cfg, "component", 3) - 1.2) < 0.001
+assert abs(scoring.choice_premium(cfg, "completed") - 1.198) < 0.001
+assert abs(scoring.choice_premium(cfg, "artifact") - 1.249) < 0.001
+assert abs(scoring.choice_premium(cfg, "radiant") - 1.097) < 0.001
+assert scoring.choice_premium(cfg, "없는종류") == 1.0
+# 잔존가치는 patch_data config 설정값으로 노출된다.
+assert cfg["choice_premium"]["component"]["residual_value"] == 0.65
+# 폴백 파싱에도 프리미엄이 적용돼 표 값에 가깝게 나온다(추정).
+assert _parsed("복제", 2, "gold")["value"] == 16.2
+assert _parsed("휴대용 대장간", 2, "gold")["value"] == 18.7
+assert _parsed("찬란한 유물", 2, "prismatic")["value"] == 28.7
+assert _parsed("유용한 금속", 2, "silver")["value"] == 9.2
+print("선택 프리미엄 확률식 테스트 통과")
+
+# 수치화 불가 4개: 점수를 비우지 않고 임시 추정+넓은 범위+신뢰도 낮음.
+for _name, _stage, _tier, _value in (
+        ("치트 코드 III", 2, "prismatic", 23.0),
+        ("혼돈의 부름", 4, "prismatic", 57.0),
+        ("치트 코드", 2, "silver", 11.0),
+        ("약간 신비한 주사위", 2, "silver", 11.0)):
+    _c = scoring.analyze_screen_text(
+        cfg, td, f"{_stage}-{'1' if _stage == 2 else '2'}\n{_name}",
+        stage=_stage, tier=_tier)["candidates"][0]
+    assert _c["value"] == _value and _c["estimated"], _c
+    assert _c["confidence"] == "low" and _c["provisional"], _c
+    assert _c["score_range"] == [round(_value * 0.6, 1),
+                                 round(_value * 1.4, 1)], _c
+# 등장 라운드 미확인 항목도 임시 추정 점수·범위·신뢰도 낮음으로 낸다.
+_prov = scoring.load_patch_data()["augment_provisional_estimates"]
+assert len(_prov["entries"]) == 10
+_part = scoring.analyze_screen_text(
+    cfg, td, "2-1\n입맛대로 고르는 부품", stage=2,
+    tier="silver")["candidates"][0]
+assert _part["value"] == 11.0 and _part["estimated"], _part
+assert _part["confidence"] == "low" and _part["provisional"], _part
+assert _part["score_range"] == [6.6, 15.4], _part
+# 범위와 겹치면 우세 미확인이라 추천 표시를 붙이지 않는다.
+_overlap = scoring.analyze_screen_text(
+    cfg, td, "2-1\n치트 코드\n은수저", stage=2, tier="silver")
+assert not any(c["recommended"] for c in _overlap["candidates"]), _overlap
+assert all(c["dominance_unconfirmed"]
+           for c in _overlap["candidates"]), _overlap
+print("임시 추정·신뢰도 테스트 통과")
