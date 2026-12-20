@@ -96,10 +96,11 @@ def ocr_screen():
 
 
 class BadgeOverlay(tk.Toplevel):
-    """증강 카드 하단에 붙는 배지 표시 (투명 전체화면 캔버스).
+    """증강 카드 하단에 붙는 점수 표시 (투명 전체화면 캔버스).
 
-    카드 3장의 위치(화면 비율 기준) 아래에 둥근 배지를 그린다.
-    추천 카드는 금색 테두리, 이득은 초록·손해는 빨강으로 표시한다.
+    배경 상자 없이 투명한 상태에서 점수 글자만 그린다.
+    읽기 쉽게 글자 뒤에 검은 외곽선(여러 방향 겹침)과 그림자를 깔고,
+    추천은 금색 별, 이득은 초록·손해는 빨강으로 표시한다.
     클릭은 게임으로 통과시키고, 후보가 없으면 숨긴다.
     """
 
@@ -134,11 +135,19 @@ class BadgeOverlay(tk.Toplevel):
         except Exception:
             pass
 
-    def _round_rect(self, x0, y0, x1, y1, r, **kw):
-        pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r,
-               x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1,
-               x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
-        return self.canvas.create_polygon(pts, smooth=True, **kw)
+    def _outlined_text(self, x, y, text, fill, font):
+        """배경 없이도 읽히게 검은 외곽선+그림자를 깔고 글자를 그린다."""
+        c = self.canvas
+        # 그림자 (오른쪽 아래로 살짝)
+        c.create_text(x + 2, y + 2, text=text, fill="#000000", font=font)
+        # 외곽선: 8방향으로 2px씩 겹쳐 두꺼운 검은 테두리를 만든다
+        for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2),
+                       (-2, -2), (2, -2), (-2, 2), (2, 2),
+                       (-1, -2), (1, -2), (-1, 2), (1, 2),
+                       (-2, -1), (2, -1), (-2, 1), (2, 1)):
+            c.create_text(x + dx, y + dy, text=text,
+                          fill="#000000", font=font)
+        c.create_text(x, y, text=text, fill=fill, font=font)
 
     def show_candidates(self, candidates):
         c = self.canvas
@@ -147,20 +156,13 @@ class BadgeOverlay(tk.Toplevel):
             self.withdraw()
             return
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        bw = int(sw * 0.175)
         bh = max(40, int(sh * 0.048))
         top = int(sh * self.BADGE_TOP)
         for i, cand in enumerate(candidates[:3]):
             cx = int(sw * self.CARD_CENTERS[i])
-            x0, x1 = cx - bw // 2, cx + bw // 2
             rec = bool(cand.get("recommended"))
-            # 그림자 + 본체 (추천은 금색 테두리, 아니면 남색 테두리)
-            self._round_rect(x0 + 3, top + 4, x1 + 3, top + bh + 4, 14,
-                             fill="#000000", outline="")
-            self._round_rect(x0, top, x1, top + bh, 14,
-                             fill="#101827",
-                             outline="#f2b84b" if rec else "#5b6b8c",
-                             width=3 if rec else 2)
+            # 검은 배경 상자 없이 투명한 상태에서 점수 글자만 표시한다.
+            # 가독성은 글자 외곽선과 그림자로 확보한다.
             # 배지에는 증강 이름 없이 점수와 티어만 표시한다.
             # 이름은 오른쪽 팝업에서 확인한다.
             if cand.get("value") is None:
@@ -173,8 +175,11 @@ class BadgeOverlay(tk.Toplevel):
                        f"메타 {cand.get('meta_tier') or '미확인'}")
             if rec:
                 sub = "★추천 " + sub
-            c.create_text(cx, top + bh * 0.52, text=sub, fill=color,
-                          font=("", 12, "bold"))
+                color = "#ffd166"
+            # 배경이 없으므로 글자를 키우고 굵게, 외곽선과 함께 그린다
+            font_size = max(13, int(sh * 0.017))
+            self._outlined_text(cx, top + bh * 0.52, sub, color,
+                                ("", font_size, "bold"))
         self.deiconify()
         self.lift()
 
