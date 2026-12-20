@@ -12,6 +12,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
+
 if (-not $BuildNumber) {
     if ($env:GITHUB_RUN_NUMBER) {
         $BuildNumber = "build-$($env:GITHUB_RUN_NUMBER)"
