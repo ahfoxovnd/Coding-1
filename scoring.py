@@ -131,16 +131,16 @@ def averages(cfg, stage, tier):
 
 
 def diff_label(diff):
-    """기준 평균 대비 차이를 '+5점' / '-3점'처럼 부호만으로 표시한다."""
+    """기준 평균 대비 차이를 '+5점 이득' / '-3점 손해'로 표시한다. 하단 배지에서는 부호만 쓴다."""
     if diff is None:
         return "기준 대비 미확인"
     d = round(float(diff), 1)
     if d == int(d):
         d = int(d)
     if d > 0:
-        return f"+{d}점"
+        return f"+{d}점 이득"
     if d < 0:
-        return f"{d}점"
+        return f"{d}점 손해"
     return "0점 (기준과 같음)"
 
 
