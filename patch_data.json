@@ -1,5 +1,5 @@
 {
- "data_version": 1,
+ "data_version": 2,
  "patch": "19.2",
  "config": {
   "patch": "19.2",
@@ -31,7 +31,16 @@
    "A": 1.1,
    "B": 0.9,
    "C": 0.7
-  }
+  },
+  "emblem_gold": 15,
+  "delayed_factor": 0.9,
+  "champion_gold_per_cost": 1,
+  "conditional_expected_triggers": {
+   "2": 8,
+   "3": 6,
+   "4": 4
+  },
+  "random_augment_factor": 1.0
  },
  "tier_data": {
   "augments": {
@@ -186,5 +195,19 @@
   "patch_basis": "19.1b",
   "source": "공노트 시즌19 증강·아이템 티어 정리 (MetaTFT 19.1b, 지난 3일, 플래티넘+, 덱 약 11만 7천 개, 2026-12-04 캡처)",
   "source_url": "https://www.gongnote.com/tft/season/season-19-augments-items/"
+ },
+ "augment_effects": {
+  "뻗어가는 뿌리": {
+   "note": "무작위 상징 1개 즉시 + 전투 3회 후 1개 더. 상징 1개=15골드 환산(추정), 지연분 0.9 할인."
+  },
+  "어수선한 마음": {
+   "note": "즉시 1단계 챔피언 4명(4골드 환산) + 플레이어 대상 전투 종료 시 대기석이 가득 차면 경험치 3. 조건부 경험치는 예상 충족 횟수(2스테이지 8회)만큼만 반영하고, 못 채우면 0이다."
+  },
+  "무작위 상자 II": {
+   "note": "무작위 프리즘 증강 획득(그 등급 평균값으로 환산) - 8골드 손실. 뽑히는 증강에 따라 실제 가치는 달라진다."
+  },
+  "무작위 상자": {
+   "note": "무작위 증강 획득(그 등급 평균값 환산) - 골드 손실분을 빼고 계산한다."
+  }
  }
 }

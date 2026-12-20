@@ -88,8 +88,12 @@ class App(tk.Tk):
         super().__init__()
         self.title("TFT 증강·아이템 가치")
         self.attributes("-topmost", True)
-        self.attributes("-alpha", 0.94)
-        self.geometry("400x600+40+40")
+        # 투명도를 조금 높여 게임에 거슬리지 않게 하되 글자는 읽히게 유지
+        self.attributes("-alpha", 0.87)
+        # 팝업은 오른쪽 위에 작게 띄운다 (게임 중앙·왼쪽 특성 패널을 가리지 않게)
+        _w, _h = 300, 420
+        _x = max(0, self.winfo_screenwidth() - _w - 16)
+        self.geometry(f"{_w}x{_h}+{_x}+40")
         self.stage = tk.IntVar(value=2)
         self.tier = tk.StringVar(value="silver")
         self.auto = tk.BooleanVar(value=bool(cfg.get("auto_scan", True)))
@@ -133,8 +137,8 @@ class App(tk.Tk):
                                 foreground="gray")
         self.status.pack(anchor="w", padx=8, pady=2)
 
-        self.result = tk.Text(self, height=18, wrap="word",
-                              font=("", 11))
+        self.result = tk.Text(self, height=11, wrap="word",
+                              font=("", 10))
         self.result.pack(fill="both", expand=True, padx=8, pady=6)
 
         manual = ttk.LabelFrame(
@@ -249,6 +253,11 @@ class App(tk.Tk):
                     f"{c['diff_label']} (가치 {c['value']}점 = 평균의 "
                     f"{c['ratio']*100:.0f}%) · 가치 티어 {c['value_tier']} · "
                     f"메타 티어 {meta} · {c['verdict']}")
+            for comp in c.get("breakdown", []):
+                sign = "+" if comp["value"] >= 0 else ""
+                lines.append(f"  · {comp['label']}: {sign}{comp['value']}점")
+            for note in c.get("notes", []):
+                lines.append(f"  ※ {note}")
             lines.append(f"  인식 문구: {c['raw']}")
         if result["items"]:
             lines.append("")

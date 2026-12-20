@@ -28,6 +28,15 @@ DEFAULT_CONFIG = {
     },
     "reroll_gold_each": 2,   # 영상: 리롤 10번 = 20골드어치
     "xp_gold_each": 1,       # 유추 (영상에서 직접 확인 못 함)
+    # ---- 복합/조건부 효과 환산 (골드 환산, patch_data.json에서 수정 가능) ----
+    # 상징은 완성템 환산(아이템 2점 x 스테이지 기준값)에 특성 프리미엄을 더한 추정
+    "emblem_gold": 15,
+    "delayed_factor": 0.9,          # 나중에 받는 보상의 할인율
+    "champion_gold_per_cost": 1,    # 1단계 챔피언 1명 = 상점가 1골드
+    # 조건부 반복 효과(예: 대기석 가득 시 경험치)가 실제로 터질 것으로 보는 횟수.
+    # 매 전투 충족이 아니고 후반엔 가치가 떨어져 보수적으로 잡은 추정이다.
+    "conditional_expected_triggers": {"2": 8, "3": 6, "4": 4},
+    "random_augment_factor": 1.0,   # 무작위 증강 = 그 등급 평균값 x 이 계수
     "auto_scan": True,
     "scan_interval_sec": 2.5,
     # 화면에서 증강 후보가 뜨는 중앙 영역 (전체 화면 대비 비율)
@@ -175,10 +184,17 @@ TIER_WORDS = {"실버": "silver", "골드": "gold", "프리즘": "prismatic",
 
 
 def detect_tier(text):
-    low = text.lower()
-    for word, tier in TIER_WORDS.items():
-        if word in low:
-            return tier
+    """등급은 머리글에서만 읽는다.
+
+    설명 속 '8골드를 잃습니다' 같은 문구를 골드 등급으로 오인하면
+    프리즘 선택 화면 전체 기준이 틀어지기 때문이다.
+    """
+    for line in (text or "").splitlines()[:3]:
+        low = line.lower()
+        if "선택" in line or detect_stage(line) or len(line.strip()) <= 12:
+            for word, tier in TIER_WORDS.items():
+                if word in low:
+                    return tier
     return None
 
 
@@ -186,11 +202,126 @@ def extract_numbers(text):
     return [float(x) for x in re.findall(r"\d+(?:\.\d+)?", text)]
 
 
-def parse_offer(text):
+CONDITION_WORDS = ("다면", "경우", "가득", "종료 시", "종료시", "마다",
+                   "전투 후", "전투후", "승리", "패배", "처치", "살아남")
+
+
+def _clauses(t):
+    return [c.strip() for c in re.split(r"[.。\n]", t) if c.strip()]
+
+
+def parse_components(text, cfg, stage, tier):
+    """설명 전체를 골드 환산 구성요소 목록으로 쪼갠다.
+
+    조건부·반복·손실·증강 획득처럼 한 줄 수치로 못 잡는 효과를
+    빠뜨리지 않기 위한 것이다. 각 항목: {label, value, note?}
+    value는 골드 환산 점수다.
+    """
+    t = (text or "").replace(",", "")
+    comps = []
+    triggers = cfg.get("conditional_expected_triggers", {}).get(str(stage), 6)
+    stage_base = cfg["stage_base"][str(stage)]
+
+    # 무작위/추가 증강 획득: 그 등급 증강의 평균값으로 환산
+    for word, gtier in (("프리즘", "prismatic"), ("골드", "gold"),
+                        ("실버", "silver")):
+        if re.search(word + r"\s*증강[^.]{0,12}(얻|획득|받)", t):
+            avg = averages(cfg, stage, gtier)["money_gold"]
+            val = round(avg * cfg.get("random_augment_factor", 1.0), 1)
+            comps.append({"label": f"무작위 {word} 증강 획득(평균값)",
+                          "value": val,
+                          "note": "실제로 뽑히는 증강에 따라 달라짐"})
+            break
+
+    # 상징(엠블럼): 즉시 + 지연 지급 구분
+    emblem_gold = cfg.get("emblem_gold", 15)
+    delayed = cfg.get("delayed_factor", 0.9)
+    m = re.search(r"상징\s*(\d+)\s*개", t)
+    if m:
+        n = int(m.group(1))
+        comps.append({"label": f"무작위 상징 {n}개",
+                      "value": round(n * emblem_gold, 1)})
+        m2 = re.search(r"전투\s*\d+\s*회\s*후\s*(\d+)\s*개\s*더", t)
+        if m2:
+            n2 = int(m2.group(1))
+            comps.append({"label": f"지연 상징 {n2}개(할인 적용)",
+                          "value": round(n2 * emblem_gold * delayed, 1)})
+
+    # 챔피언 지급: 단계 x 명수 = 상점가 환산
+    for m in re.finditer(r"(\d+)\s*단계\s*챔피언\s*(\d+)\s*명", t):
+        cost, n = int(m.group(1)), int(m.group(2))
+        comps.append({"label": f"{cost}단계 챔피언 {n}명",
+                      "value": cost * n * cfg.get("champion_gold_per_cost", 1)})
+
+    # 골드 획득/손실 (증강 획득 문구의 등급 단어와 겹치지 않게 숫자+골드만)
+    for clause in _clauses(t):
+        for m in re.finditer(r"(\d+(?:\.\d+)?)\s*골드", clause):
+            amount = float(m.group(1))
+            if re.search(r"잃|소모|지불|차감", clause):
+                comps.append({"label": f"{amount:g}골드 손실",
+                              "value": -amount})
+            elif re.search(r"획득|얻|받|증가", clause):
+                comps.append({"label": f"{amount:g}골드 획득",
+                              "value": amount})
+
+    # 경험치: 조건부 반복 vs 즉시
+    for clause in _clauses(t):
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:의\s*)?경험치", clause) or \
+            re.search(r"경험치\s*(\d+(?:\.\d+)?)", clause)
+        if not m:
+            continue
+        xp = float(m.group(1))
+        if any(w in clause for w in CONDITION_WORDS):
+            comps.append({
+                "label": f"조건 충족 시 경험치 {xp:g} (예상 {triggers}회)",
+                "value": round(xp * triggers * cfg["xp_gold_each"], 1),
+                "note": "조건을 못 채우면 0, 매번 채우면 더 큼"})
+        else:
+            comps.append({"label": f"경험치 {xp:g}",
+                          "value": xp * cfg["xp_gold_each"]})
+
+    # 리롤/새로고침
+    m = re.search(r"(?:리롤|새로고침)\s*(\d+)\s*회", t)
+    if m:
+        n = int(m.group(1))
+        comps.append({"label": f"새로고침 {n}회",
+                      "value": n * cfg["reroll_gold_each"]})
+
+    # 아이템 지급 (상징은 위에서 따로 셌으므로 제외)
+    item_words = [("찬란한 아이템", "radiant"), ("유물 아이템", "artifact"),
+                  ("완성 아이템", "completed"), ("조합 아이템", "component"),
+                  ("재료 아이템", "component")]
+    for word, key in item_words:
+        m = re.search(re.escape(word) + r"\s*(\d+)?\s*개?", t)
+        if m and re.search(r"획득|얻|받|모루", t):
+            n = int(m.group(1)) if m.group(1) else 1
+            pts = cfg["item_points"][key]
+            comps.append({"label": f"{word} {n}개",
+                          "value": round(n * pts * stage_base, 1)})
+    return comps
+
+
+def _is_composite(text, comps):
+    if len(comps) >= 2:
+        return True
+    if len(comps) == 1:
+        label = comps[0]["label"]
+        return any(k in label for k in
+                   ("증강 획득", "상징", "챔피언", "조건", "손실"))
+    return False
+
+
+def parse_offer(text, cfg=None, stage=2, tier="silver"):
     """증강/아이템 설명 문구에서 종류와 수치를 추정한다.
 
     반환: dict(kind, kwargs, raw) 또는 None. 추정이므로 확인 필요.
+    조건부·복합 효과는 kind="composite"로 구성요소 breakdown을 함께 낸다.
     """
+    cfg = cfg or load_config()
+    comps = parse_components(text, cfg, stage, tier)
+    if _is_composite(text, comps):
+        return {"kind": "composite", "kwargs": {"components": comps},
+                "raw": text}
     t = text.replace(",", "")
     nums = extract_numbers(t)
     # 아이템 지급 문구 (숫자가 없으면 1개로 추정)
@@ -232,9 +363,21 @@ def parse_offer(text):
     return None
 
 
+def score_composite(cfg, stage, tier, components):
+    """복합 효과를 골드 환산 합계로, 기준은 돈 증강 평균과 비교한다."""
+    value = round(sum(c["value"] for c in components), 1)
+    avg = averages(cfg, stage, tier)["money_gold"]
+    r = _result("composite", value, avg)
+    r["breakdown"] = components
+    r["notes"] = [c["note"] for c in components if c.get("note")]
+    return r
+
+
 def evaluate_offer(cfg, stage, tier, offer):
     if offer is None:
         return None
+    if offer["kind"] == "composite":
+        return score_composite(cfg, stage, tier, **offer["kwargs"])
     if offer["kind"] == "money":
         return score_money(cfg, stage, tier, **offer["kwargs"])
     if offer["kind"] == "combat":
@@ -317,31 +460,59 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver"):
     stage = detect_stage(text) or stage
     tier = detect_tier(text) or tier
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
-    aug_names = find_named(text, tier_data, "augments")
+    # 이름 목록: 메타 티어표 + patch_data의 augment_effects(조건부 증강 등)
+    effects = load_patch_data().get("augment_effects", {})
+    known = list(tier_data.get("augments", {})) + \
+        [n for n in effects if n not in tier_data.get("augments", {})]
+    aug_names = find_named(text, {"augments": {n: None for n in known}},
+                           "augments")
 
-    candidates = []
-    used_raw = set()
+    def name_of(line):
+        best = None
+        for n in known:
+            if _norm(n) and _norm(n) in _norm(line):
+                if best is None or len(n) > len(best):
+                    best = n
+        return best
+
+    # 후보 블록으로 묶기: 증강 이름 줄에서 새 블록, 뒤 설명 줄은 같은 블록.
+    # 설명이 여러 줄로 쪼개져 OCR돼도 조건부 효과를 한 후보로 계산한다.
+    blocks = []
     for line in lines:
-        # '3-2 골드' 같은 머리글을 돈 증강으로 오인하지 않는다
         if detect_stage(line) and len(line) <= 12:
             continue
-        offer = parse_offer(line)
-        if not offer or line in used_raw:
+        nm = name_of(line)
+        # 이름만 있는 줄(설명 수치 없음)이면 새 후보 시작
+        if nm and len(_norm(line)) <= len(_norm(nm)) + 2:
+            blocks.append({"name": nm, "lines": [line]})
+        elif blocks and (
+                not parse_offer(" ".join(blocks[-1]["lines"]), cfg, stage, tier)
+                or any(k in line for k in
+                       ("경험치", "잃", "가득", "종료", "전투", "개 더",
+                        "추가로", "또한", "상징"))):
+            # 아직 수치 없는 블록의 설명 줄, 또는 조건부·추가 효과 줄은
+            # 같은 후보로 붙인다. 그 외 줄(아이템 이름 등)은 새 블록.
+            blocks[-1]["lines"].append(line)
+        else:
+            blocks.append({"name": nm, "lines": [line]})
+
+    candidates = []
+    for block in blocks:
+        raw = " ".join(block["lines"])
+        offer = parse_offer(raw, cfg, stage, tier)
+        if not offer:
             continue
-        used_raw.add(line)
         r = evaluate_offer(cfg, stage, tier, offer)
-        name = None
-        for n in aug_names:
-            if _norm(n) in _norm(line):
-                name = n
-                break
+        name = block["name"] or name_of(raw)
         candidates.append({
-            "name": name, "kind": offer["kind"], "raw": line,
+            "name": name, "kind": offer["kind"], "raw": raw,
             "value": r["value"], "avg": r["avg"], "diff": r["diff"],
             "diff_label": r["diff_label"], "ratio": r["ratio"],
             "value_tier": value_tier(cfg, r["ratio"]),
             "verdict": verdict(r["ratio"]),
             "meta_tier": meta_tier_of(tier_data, name) if name else None,
+            "breakdown": r.get("breakdown", []),
+            "notes": r.get("notes", []),
             "recommended": False,
         })
         if len(candidates) >= 3:
@@ -359,6 +530,7 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver"):
                 "ratio": None, "value_tier": None,
                 "verdict": "수치 미확인",
                 "meta_tier": meta_tier_of(tier_data, n),
+                "breakdown": [], "notes": [],
                 "recommended": False,
             })
             if len(candidates) >= 3:
