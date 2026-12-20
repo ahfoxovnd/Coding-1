@@ -1,5 +1,5 @@
 {
- "data_version": 7,
+ "data_version": 8,
  "patch": "19.2",
  "config": {
   "patch": "19.2",
@@ -40,16 +40,50 @@
   },
   "emblem_unfit_value_factor": 0.2,
   "emblem_choice_fit_probability": 0.95,
+  "combat_scope_factor": {
+   "team": 1.0,
+   "single_champion": 0.7,
+   "spatula_pan_holders": 0.35
+  },
+  "expected_takedowns_remaining": {
+   "2": 25,
+   "3": 20,
+   "4": 15
+  },
+  "repeat_gold_realization_factor": 0.85,
   "bench_item_transform_gross_value": {
    "2": 8,
    "3": 10,
    "4": 12
   },
-  "bench_item_desired_probability": {
-   "2": 0.55,
-   "3": 0.45,
-   "4": 0.35
+  "item_transform_pools": {
+   "standard_component": {
+    "types": 8,
+    "desired_types": 1
+   },
+   "special_component": {
+    "types": 2,
+    "desired_types": 1
+   },
+   "standard_completed": {
+    "types": 36,
+    "desired_types": 1
+   },
+   "spatula_emblem": {
+    "types": 8,
+    "desired_types": 1
+   },
+   "pan_emblem": {
+    "types": 8,
+    "desired_types": 1
+   }
   },
+  "bench_transform_rounds": {
+   "2": 6,
+   "3": 5,
+   "4": 3
+  },
+  "assumed_bench_item_count": 1,
   "bench_item_unfit_value_factor": 0.2,
   "champion_gold_per_cost": 1,
   "conditional_probability": {
@@ -115,7 +149,10 @@
    "피냐타": "C",
    "하나, 둘, 셋": "C",
    "어수선한 마음": "A",
-   "무작위 상자 II": "S"
+   "무작위 상자 II": "S",
+   "판도라의 아이템 II++": "S+",
+   "이 몸 등장": "A",
+   "U.R.F": "A"
   },
   "captured": "2026-12-04",
   "items": {
@@ -231,7 +268,9 @@
   "note": "19.2(2026-12-16)에서 골드 증강 별의 힘은 빠졌고 미친 과학과 유물 역병의 보석은 하향됨. 아래 메타 티어는 19.1 기준이라 현재와 다를 수 있음. 이름이 목록에 없으면 메타 티어 미확인으로 표시함. 패치가 바뀌면 이 파일을 직접 수정해야 함(자동 갱신 없음).",
   "patch_basis": "19.1b",
   "source": "공노트 시즌19 증강·아이템 티어 정리 (MetaTFT 19.1b, 지난 3일, 플래티넘+, 덱 약 11만 7천 개, 2026-12-04 캡처)",
-  "source_url": "https://www.gongnote.com/tft/season/season-19-augments-items/"
+  "source_url": "https://www.gongnote.com/tft/season/season-19-augments-items/",
+  "additional_source": "METAsrc TFT 19.2 증강 티어 목록에서 판도라의 아이템 II++ S+, 이 몸 등장 A, U.R.F A를 추가함",
+  "additional_source_url": "https://www.metasrc.com/ko/tft/tier-list/augments?region=br"
  },
  "augment_effects": {
   "뻗어가는 뿌리": {
@@ -251,8 +290,16 @@
    "rarity": "silver"
   },
   "판도라의 아이템 II++": {
-   "note": "라운드 시작마다 대기석 아이템이 무작위로 변하고, 무작위 조합 아이템 2개와 7골드를 획득한다. 대기석 변환은 아이템을 새로 주는 게 아니라 이미 가진 아이템을 바꾸는 선택권이라 고점만으로 치지 않는다. 4스테이지 고점 12점에 원하는 아이템 확률 35%와 실패 시 잔존 가치 20%를 반영한 기대 계수 0.48을 곱해 5.8점만 인정한다. 조합 2개 20점 + 7골드 + 변환 5.8점 = 32.8점으로, 골드 기준 30점보다 +2.8점이다. 대기석에 바꿀 아이템이 많거나 원하는 아이템이 넓으면 실제 가치는 더 높고, 특정 아이템 하나가 꼭 필요하면 더 낮다. 계수는 bench_item_transform_gross_value·bench_item_desired_probability·bench_item_unfit_value_factor에서 조정할 수 있다.",
+   "note": "라운드 시작마다 대기석 아이템이 무작위로 변하고, 무작위 조합 아이템 2개와 7골드를 획득한다. 대기석 변환 확률은 임의의 35%를 쓰지 않는다. 일반 조합 아이템은 8종 안에서만 변환되고 뒤집개/프라이팬은 그 2종 안에서만 변환되므로 풀을 분리한다. 4-2에서는 확인되는 변환 가능 아이템 2개 x 남은 변환 3라운드 = 6회, 원하는 일반 조합 1종 성공 확률은 1-(7/8)^6=55.1%다. 실패 시 잔존 가치 20%를 반영한 기대 계수는 0.641이라 고점 12점 x 0.641 = 7.7점만 인정한다. 조합 2개 20점 + 7골드 + 변환 7.7점 = 34.7점으로 골드 기준 30점보다 +4.7점이다. 기존 대기석 아이템 수는 화면 글자만으로 알 수 없어 임의로 더하지 않는다. 계수는 item_transform_pools·bench_transform_rounds·bench_item_transform_gross_value·bench_item_unfit_value_factor에서 조정할 수 있다.",
    "rarity": "gold"
+  },
+  "이 몸 등장": {
+   "rarity": "gold",
+   "note": "챔피언십 칸의 챔피언 1명이 피해 증폭 15%와 공격 속도 15%를 얻는다. 스탯 합계는 전투 30점이지만 골드 환산과 섞어 30 x 0.7로 계산하지 않는다. 4-2 골드에서는 전투 30점 x 돈/전투 평균 비율 30/18 = 50점, 챔피언 1명 제한 계수 0.7을 적용해 35점이다. 처치 관여 골드는 예상 관여 15회 / 5회 x 1골드 = 3점에 실현 계수 0.85를 적용해 2.6점이다. 합계 37.6점으로 기준 30점보다 +7.6점이다. 계수는 combat_scope_factor·expected_takedowns_remaining·repeat_gold_realization_factor에서 조정할 수 있다."
+  },
+  "U.R.F": {
+   "rarity": "gold",
+   "note": "뒤집개 1개를 획득하고 뒤집개/프라이팬 보유자가 공격 속도 20%와 마나 재생 3을 얻는다. 뒤집개는 아이템 2점 x 4스테이지 기준값 10 = 20점에 덱 적합 계수 0.52를 적용해 10.4점이다. 스탯은 공격 속도 20점 + 마나 재생 3 x 8점 = 전투 44점이며, 4-2 골드 환산 비율 30/18을 곱하면 73.3점, 보유자 제한 계수 0.35를 적용해 25.7점이다. 합계 36.1점으로 기준 30점보다 +6.1점이다. 뒤집개/프라이팬 변환 확률은 일반 조합 8종과 섞지 않고 2종 풀로 따로 계산한다."
   }
  },
  "augment_rarities": {
@@ -293,11 +340,14 @@
   "쇼의 주인공": "prismatic",
   "전략가의 주방": "prismatic",
   "특성 사다리": "prismatic",
-  "불멸의 영웅": "prismatic"
+  "불멸의 영웅": "prismatic",
+  "이 몸 등장": "gold",
+  "U.R.F": "gold"
  },
  "rarity_note": "등급 판정 우선순위: 1) augment_rarities 이름 등록부 2) 카드 테두리·아이콘 색상 3) 머리글 등급 단어. 설명 속 '프리즘 증강 획득'·'8골드 손실'은 카드 자체 등급이 아니라 구성요소로만 계산한다.",
  "conditional_note": "조건이 붙은 효과는 원래 가치에 예상 충족 확률(config.conditional_probability)을 곱해 조건 할인을 적용한다. 대기석 가득 60%, 승리 50%, 패배·처치·살아남기 60%, 연승·연패 50%, 그 외 조건 70%, 종료 시·마다 같은 시점 조건 85%. 턴마다 조건을 채워야 받는 경험치는 남은 기회 턴 수(conditional_remaining_turns, 전형적인 증강 라운드보다 늦게 고르면 지난 턴만큼 감소) 동안 턴별 확률 감소(0.97배)와 가치 감소(0.98배)를 반영해 합산한다. 전부 추정치라 이 파일만 고치면 조정된다.",
  "delayed_note": "N턴 후 받는 보상은 도착까지 늦게 쓰므로 턴마다 delayed_discount_per_turn(기본 5%)씩 복리 할인한다. 예: 전투 3회 후 상징은 0.95^3=0.857배. 즉시 받는 보상과 같은 값으로 치지 않는다.",
  "emblem_note": "무작위 상징은 덱에 맞는 특성이 나올 확률(emblem_deck_fit_probability, 2/3/4스테이지 60/50/40%)만큼만 제값을 치고, 안 맞는 상징은 emblem_unfit_value_factor(20%)만큼만 인정한다. 기대 계수 = 적합 확률 + (1-적합 확률) x 잔존 비율이라 2스테이지 0.68배, 3스테이지 0.6배, 4스테이지 0.52배다. 스테이지가 오를수록 덱이 굳어 방향 전환이 어려워 확률을 낮췄다. 지연 상징은 덱 적합 할인 위에 지연 할인까지 겹친다. 직접 고르거나 특정 특성 상징은 emblem_choice_fit_probability(95%)를 쓴다. 전부 추정치라 이 파일만 고치면 조정된다.",
- "bench_item_transform_note": "판도라식 대기석 아이템 변환은 고점 가치(bench_item_transform_gross_value, 2/3/4스테이지 8/10/12점)를 그대로 더하지 않는다. 원하는 아이템이 나올 확률(bench_item_desired_probability, 55/45/35%)만큼만 제값을 치고, 안 맞는 아이템은 bench_item_unfit_value_factor(20%)만큼만 인정한다. 기대 계수는 2스테이지 0.64배, 3스테이지 0.56배, 4스테이지 0.48배라 변환 가치는 5.1/5.6/5.8점이다. 스테이지가 오를수록 덱이 굳고 남은 라운드가 적어 원하는 아이템을 제때 뽑을 확률을 낮췄다. 전부 추정치라 이 파일만 고치면 조정된다."
+ "bench_item_transform_note": "판도라식 대기석 아이템 변환 확률은 종류 수·아이템 개수·남은 변환 라운드로 계산한다. 일반 조합 아이템은 8종 안에서만, 뒤집개/프라이팬은 그 2종 안에서만 변환되며 서로 바뀌지 않는다. 성공 확률 = 1-(1-원하는 종류 수/전체 종류 수)^(아이템 개수 x 변환 라운드). 예: 4-2 일반 조합 2개, 3라운드, 원하는 1종이면 1-(7/8)^6=55.1%, 실패 시 잔존 가치 20%를 반영한 기대 계수는 0.641이다. 뒤집개/프라이팬 1개가 3라운드 변환되면 원하는 1종 성공 확률은 1-(1/2)^3=87.5%로 따로 계산한다. 고점 가치와 라운드 수, 원하는 종류 수는 추정치라 이 파일만 고치면 조정된다.",
+ "combat_conversion_note": "전투 스탯 점수와 골드 환산 점수는 단위가 다르다. 복합 효과에서는 전투 점수 x 같은 등급 돈 평균/전투 평균 비율로 골드 환산한 뒤 범위 계수를 적용한다. 예: 4-2 골드 이 몸 등장 스탯 30점 x 30/18 x 챔피언 1명 제한 0.7 = 35점이다. 30 x 0.7 = 21로 계산하면 단위가 섞인 오류다. 팀 전체 1.0, 챔피언 1명 0.7, 뒤집개/프라이팬 보유자 0.35는 추정치다."
 }

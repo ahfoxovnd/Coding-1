@@ -53,6 +53,8 @@ def _short_component(comp):
         if comp.get("delay_turns"):
             return f"{comp['delay_turns']}턴 후 상징"
         return "즉시 상징" if "즉시" in label else "상징"
+    if "스탯" in label:
+        return "스탯"
     if "챔피언" in label:
         return "챔피언"
     if "프리즘 증강" in label:
@@ -61,6 +63,12 @@ def _short_component(comp):
         return "골드"
     if "대기석 변환" in label:
         return "대기석 변환"
+    if "처치 골드" in label:
+        return "처치 골드"
+    if "뒤집개" in label:
+        return "뒤집개"
+    if "프라이팬" in label:
+        return "프라이팬"
     return label.replace("조합 아이템", "조합").replace("(평균값)", "").strip()
 
 
@@ -113,13 +121,29 @@ def _discount_lines(breakdown):
                     f"{d['conditional_probability'] * 100:.0f}% = "
                     f"{_num(d['value'])} ({_num(d['discount_value'])})")
             elif d["kind"] == "random_item_risk":
+                pool_label = ("뒤집개/프라이팬 2종"
+                              if d.get("transform_pool") == "special_component"
+                              else f"일반 {d.get('transform_types', 8)}종")
                 lines.append(
                     f"무작위 위험 할인: {_num(d['before'])} × "
                     f"{_num(d['factor'])} = {_num(d['value'])} "
                     f"({_num(d['discount_value'])})")
                 lines.append(
-                    f"원할 확률 {d['desired_probability'] * 100:.0f}%, "
-                    f"안 맞으면 가치 {d['unfit_value_factor'] * 100:.0f}%만 인정")
+                    f"{pool_label} 중 원하는 "
+                    f"{d.get('transform_desired_types', 1)}종 · "
+                    f"아이템 {d.get('transform_item_count', 1)}개×"
+                    f"{d.get('transform_rounds', 1)}라운드 · "
+                    f"성공 {d['desired_probability'] * 100:.1f}%")
+            elif d["kind"] == "scope":
+                lines.append(
+                    f"전투 환산: 스탯 {_num(d['combat_points'])}점 × "
+                    f"{_num(d['combat_to_gold_ratio'])} × "
+                    f"범위 {_num(d['factor'])} = {_num(d['value'])}")
+            elif d["kind"] == "repeat_realization":
+                lines.append(
+                    f"처치 골드: 예상 관여 {_num(d['expected_takedowns'])}회"
+                    f"/{_num(d['takedowns_per_gold'])} × "
+                    f"실현 {_num(d['factor'])} = {_num(d['value'])}")
         if not comp.get("discounts") and \
                 "conditional_probability" in comp and \
                 not comp.get("turn_based"):

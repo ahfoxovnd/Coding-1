@@ -9,8 +9,16 @@
   방어력/마저 2=1, 마나재생 1=8. 공격력+주문력은 큰 쪽만, 방어+마저도 큰 쪽만.
 """
 import json
+import math
 import os
 import re
+
+
+def _round1(value):
+    """화면 표시용 소수 첫째 자리 반올림(0.05는 올림)."""
+    value = float(value)
+    return math.copysign(math.floor(abs(value) * 10 + 0.5 + 1e-9) / 10, value)
+
 
 DEFAULT_CONFIG = {
     "patch": "19.2",
@@ -40,14 +48,38 @@ DEFAULT_CONFIG = {
     "emblem_unfit_value_factor": 0.2,
     # 상징을 직접 고를 수 있으면 덱에 맞는 것을 고르므로 할인이 거의 없다.
     "emblem_choice_fit_probability": 0.95,
-    # 판도라식 대기석 아이템 변환은 아이템을 새로 주는 게 아니라
-    # 이미 가진 아이템을 무작위로 바꾸는 선택권이다. 고점만 보면 커 보이지만
-    # 원하는 아이템이 제때 나오지 않을 위험이 크므로, 고점 가치에
-    # '원하는 아이템 확률 + 실패 시 잔존 가치'를 곱한 기대값만 인정한다.
-    # 스테이지가 오를수록 덱이 굳고 남은 라운드가 적어 확률을 낮춘다.
-    # 예: 4스테이지 고점 12 x (0.35 + 0.65x0.2=0.48) = 5.8점.
+    # 전투 스탯 점수는 필드 전체 기준이다. 한 명/특정 아이템 보유자에게만
+    # 붙으면 같은 점수라도 실제 가치가 낮아 범위 계수를 곱한다.
+    # 전투 점수 -> 골드 환산은 같은 등급의 돈 평균/전투 평균 비율을 쓴다.
+    # 예: 4-2 골드 스탯 30점 x (30/18) x 1명 제한 0.7 = 35.0점.
+    # 30 x 0.7 = 21로 바로 계산하면 단위가 섞인 오류다.
+    "combat_scope_factor": {
+        "team": 1.0,
+        "single_champion": 0.7,
+        "spatula_pan_holders": 0.35,
+    },
+    # 처치 관여 반복 골드는 예상 관여 횟수를 이미 반영하므로, 조건 확률을
+    # 또 곱하지 않고 늦게 들어오는 만큼만 실현 계수를 곱한다.
+    "expected_takedowns_remaining": {"2": 25, "3": 20, "4": 15},
+    "repeat_gold_realization_factor": 0.85,
+    # 판도라식 대기석 변환은 아이템을 새로 주는 게 아니라 이미 가진
+    # 아이템을 무작위로 바꾸는 선택권이다. 확률은 임의의 %를 쓰지 않고
+    # 아이템 개수 x 남은 변환 라운드 x 종류 수로 계산한다.
+    # 일반 조합 아이템은 8종 안에서만, 뒤집개/프라이팬은 그 2종 안에서만
+    # 변환되므로 풀을 따로 둔다. 일반 아이템이 뒤집개/프라이팬이 되거나
+    # 그 반대가 되는 확률은 0으로 계산한다.
+    # 예: 4-2 일반 조합 2개, 3라운드, 원하는 1종:
+    # 성공 확률 = 1-(7/8)^(2x3)=55.1%, 기대 계수=0.551+0.449x0.2=0.641.
     "bench_item_transform_gross_value": {"2": 8, "3": 10, "4": 12},
-    "bench_item_desired_probability": {"2": 0.55, "3": 0.45, "4": 0.35},
+    "item_transform_pools": {
+        "standard_component": {"types": 8, "desired_types": 1},
+        "special_component": {"types": 2, "desired_types": 1},
+        "standard_completed": {"types": 36, "desired_types": 1},
+        "spatula_emblem": {"types": 8, "desired_types": 1},
+        "pan_emblem": {"types": 8, "desired_types": 1},
+    },
+    "bench_transform_rounds": {"2": 6, "3": 5, "4": 3},
+    "assumed_bench_item_count": 1,
     "bench_item_unfit_value_factor": 0.2,
     # 지연 보상(예: 전투 3회 후 상징)은 도착까지의 턴 수만큼 복리로 할인한다.
     # 3턴 지연이면 (1-0.05)^3 = 0.857배. 즉시 받는 보상과 같은 값으로 치지 않는다.
@@ -143,7 +175,7 @@ def diff_label(diff):
     """기준 평균 대비 차이를 '+5점 이득' / '-3점 손해'로 표시한다. 하단 배지에서는 부호만 쓴다."""
     if diff is None:
         return "기준 대비 미확인"
-    d = round(float(diff), 1)
+    d = _round1(float(diff))
     if d == int(d):
         d = int(d)
     if d > 0:
@@ -154,7 +186,7 @@ def diff_label(diff):
 
 
 def _result(kind, value, avg):
-    diff = round(value - avg, 1)
+    diff = _round1(value - avg)
     return {"kind": kind, "value": value, "avg": avg, "diff": diff,
             "diff_label": diff_label(diff),
             "ratio": value / avg if avg else 0}
@@ -211,7 +243,7 @@ def score_combat(cfg, tier, ad=0, ap=0, attack_speed=0, amp=0, hp=0,
         + mana_regen * s["mana_regen_points_each"]
     )
     avg = cfg["combat_avg"][tier]
-    return _result("combat", round(value, 1), avg)
+    return _result("combat", _round1(value), avg)
 
 
 # ---- 화면 글자(OCR 결과) 해석 ----
@@ -314,7 +346,11 @@ def condition_probability(cfg, clause):
             return probs.get(kind, probs.get("default", 0.7))
     if any(w in clause for w in ("다면", "경우", "하면", "때마다")):
         return probs.get("default", 0.7)
-    if any(w in clause for w in _TIMING_WORDS):
+    # '전투 3회 후' 같은 지연은 지연 할인으로 따로 계산한다.
+    # 여기서 시점 조건 85%를 또 곱하면 이중 할인이다.
+    timing_clause = re.sub(r"전투\s*\d+\s*회\s*후|\d+\s*(?:턴|라운드)\s*후",
+                           "", clause)
+    if any(w in timing_clause for w in _TIMING_WORDS):
         return probs.get("timing", 0.85)
     return None
 
@@ -330,10 +366,10 @@ def _record_discount(comp, kind, before, value, factor, note, **extra):
     gross = comp.get("gross_value", before)
     comp["value"] = value
     comp["gross_value"] = gross
-    comp["discount_value"] = round(value - gross, 1)
+    comp["discount_value"] = _round1(value - gross)
     entry = {"kind": kind, "before": before, "value": value,
              "factor": round(factor, 3),
-             "discount_value": round(value - before, 1)}
+             "discount_value": _round1(value - before)}
     entry.update(extra)
     comp["discounts"] = list(comp.get("discounts", [])) + [entry]
     comp["note"] = f"{comp['note']} {note}" if comp.get("note") else note
@@ -350,9 +386,9 @@ def apply_condition_discount(comp, clause, cfg):
     if p is None or p >= 1:
         return comp
     before = comp["value"]
-    value = round(before * p, 1)
+    value = _round1(before * p)
     note = f"조건 할인: {before:g}점 x 예상 충족 확률 {p * 100:.0f}% " \
-           f"= {value:g}점 ({round(value - before, 1):g}점). " \
+           f"= {value:g}점 ({_round1(value - before):g}점). " \
            "조건을 못 채우면 0이다."
     comp = _record_discount(comp, "condition", before, value, p, note,
                             conditional_probability=p)
@@ -384,11 +420,11 @@ def apply_emblem_deck_fit(comp, cfg, stage, choice=False):
     if factor >= 1:
         return comp
     before = comp["value"]
-    value = round(before * factor, 1)
+    value = _round1(before * factor)
     note = f"덱 적합 할인: {before:g}점 x 적합 계수 {factor:g} " \
            f"(덱에 맞을 확률 {p * 100:.0f}%, 안 맞으면 가치 " \
            f"{salvage * 100:.0f}%만 인정) = {value:g}점 " \
-           f"({round(value - before, 1):g}점). " \
+           f"({_round1(value - before):g}점). " \
            "상징에 맞춰 덱 방향을 바꿀 수 있으면 실제 가치는 더 높다."
     comp = _record_discount(comp, "deck_fit", before, value, factor, note,
                             deck_fit_probability=p,
@@ -400,38 +436,102 @@ def apply_emblem_deck_fit(comp, cfg, stage, choice=False):
     return comp
 
 
-def bench_item_transform_factor(cfg, stage):
-    """대기석 무작위 변환의 기대 계수와 (원하는 아이템 확률, 잔존 비율)."""
-    table = cfg.get("bench_item_desired_probability",
-                    DEFAULT_CONFIG["bench_item_desired_probability"])
-    p = table.get(str(stage), 0.4) if isinstance(table, dict) else table
+def bench_transform_rounds(cfg, stage, round_num=None):
+    """남은 유용한 대기석 변환 라운드 수."""
+    table = cfg.get("bench_transform_rounds",
+                    DEFAULT_CONFIG["bench_transform_rounds"])
+    rounds = table.get(str(stage), 3) if isinstance(table, dict) else table
+    typical = cfg.get("typical_augment_round", {}).get(str(stage))
+    if round_num and typical:
+        rounds = rounds - (round_num - typical)
+    return max(1, int(rounds))
+
+
+def item_transform_probability(cfg, pool="standard_component",
+                               item_count=1, rounds=1):
+    """아이템 개수·라운드·종류 수로 원하는 아이템이 나올 확률을 계산한다.
+
+    일반 조합 아이템(8종)과 뒤집개/프라이팬(2종)은 변환 풀이 분리돼
+    있다. 따라서 pool을 섞어 계산하지 않는다.
+    """
+    pools = cfg.get("item_transform_pools",
+                    DEFAULT_CONFIG["item_transform_pools"])
+    info = pools.get(pool, {})
+    types = max(1, int(info.get("types", 8)))
+    desired = min(types, max(1, int(info.get("desired_types", 1))))
+    item_count = max(1, int(item_count or 1))
+    rounds = max(1, int(rounds or 1))
+    trials = item_count * rounds
+    p_one = desired / types
+    p_eventual = 1 - (1 - p_one) ** trials
+    return {
+        "pool": pool,
+        "types": types,
+        "desired_types": desired,
+        "item_count": item_count,
+        "rounds": rounds,
+        "trials": trials,
+        "probability_one": round(p_one, 4),
+        "probability_eventual": round(p_eventual, 4),
+    }
+
+
+def bench_item_transform_factor(cfg, stage, item_count=1, round_num=None,
+                                pool="standard_component"):
+    """대기석 변환 기대 계수와 (성공 확률, 잔존 비율, 확률 상세)."""
+    rounds = bench_transform_rounds(cfg, stage, round_num)
+    detail = item_transform_probability(cfg, pool, item_count, rounds)
+    p = detail["probability_eventual"]
     salvage = cfg.get("bench_item_unfit_value_factor", 0.2)
-    return round(p + (1 - p) * salvage, 3), p, salvage
+    factor = round(p + (1 - p) * salvage, 3)
+    return factor, p, salvage, detail
 
 
-def apply_bench_item_transform_risk(comp, cfg, stage):
+def apply_bench_item_transform_risk(comp, cfg, stage, item_count=1,
+                                    round_num=None,
+                                    pool="standard_component"):
     """판도라식 대기석 변환에 원하는 아이템을 못 뽑을 위험을 할인한다.
 
-    변환 고점은 원하는 아이템이 나왔을 때의 값일 뿐이다. 안 맞는
-    아이템이 나오면 다음 변환까지 기다리거나 덱에 덜 맞는 아이템을
-    써야 하므로, 실패분은 잔존 가치 비율만큼만 인정한다.
+    변환 고점은 원하는 아이템이 나왔을 때의 값일 뿐이다. 성공 확률은
+    종류 수(일반 8종/뒤집개·프라이팬 2종), 변환 가능한 아이템 개수,
+    남은 변환 라운드로 계산한다.
     """
-    factor, p, salvage = bench_item_transform_factor(cfg, stage)
+    factor, p, salvage, detail = bench_item_transform_factor(
+        cfg, stage, item_count, round_num, pool)
     if factor >= 1:
         return comp
     before = comp["value"]
-    value = round(before * factor, 1)
-    note = f"무작위 위험 할인: {before:g}점 x 기대 계수 {factor:g} " \
-           f"(원하는 아이템 확률 {p * 100:.0f}%, 안 맞으면 가치 " \
-           f"{salvage * 100:.0f}%만 인정) = {value:g}점 " \
-           f"({round(value - before, 1):g}점). " \
-           "고점은 높지만 원하는 아이템이 제때 나오지 않을 수 있다."
+    value = _round1(before * factor)
+    pool_label = ("뒤집개/프라이팬 2종" if pool == "special_component"
+                  else f"일반 조합 {detail['types']}종"
+                  if pool == "standard_component" else f"{detail['types']}종")
+    note = (f"무작위 위험 할인: {pool_label} 중 원하는 "
+            f"{detail['desired_types']}종, 아이템 {detail['item_count']}개 x "
+            f"{detail['rounds']}라운드 = {detail['trials']}회, "
+            f"성공 확률 {p * 100:.1f}%. "
+            f"{before:g}점 x 기대 계수 {factor:g} = {value:g}점 "
+            f"({_round1(value - before):g}점). "
+            "뒤집개/프라이팬은 그 안에서만 변환되며 일반 조합 아이템과 "
+            "서로 바뀌지 않는다.")
     comp = _record_discount(comp, "random_item_risk", before, value, factor,
                             note, desired_probability=p,
-                            unfit_value_factor=salvage)
+                            unfit_value_factor=salvage,
+                            transform_pool=pool,
+                            transform_types=detail["types"],
+                            transform_desired_types=detail["desired_types"],
+                            transform_item_count=detail["item_count"],
+                            transform_rounds=detail["rounds"],
+                            transform_trials=detail["trials"],
+                            transform_probability_one=detail["probability_one"])
     comp["desired_probability"] = p
     comp["random_item_factor"] = factor
     comp["unfit_value_factor"] = salvage
+    comp["transform_pool"] = pool
+    comp["transform_types"] = detail["types"]
+    comp["transform_desired_types"] = detail["desired_types"]
+    comp["transform_item_count"] = detail["item_count"]
+    comp["transform_rounds"] = detail["rounds"]
+    comp["transform_trials"] = detail["trials"]
     comp["label"] = f"{comp['label']} · 무작위 위험 할인 {factor * 100:.0f}%"
     return comp
 
@@ -484,12 +584,12 @@ def apply_delay_discount(comp, delay_turns, cfg, stage=None, round_num=None):
     per_turn = cfg.get("delayed_discount_per_turn", 0.05)
     factor = (1 - per_turn) ** delay_turns
     before = comp["value"]
-    value = round(before * factor, 1)
+    value = _round1(before * factor)
     arrival = _arrival_label(stage, round_num, delay_turns)
     when = f"{delay_turns}턴 후" + (f"({arrival}쯤)" if arrival else "")
     note = f"지연 할인: {when} 도착해 그만큼 늦게 쓴다. " \
            f"{before:g}점 x {1 - per_turn:g}^{delay_turns} " \
-           f"= {value:g}점 ({round(value - before, 1):g}점)."
+           f"= {value:g}점 ({_round1(value - before):g}점)."
     comp = _record_discount(comp, "delay", before, value, factor, note,
                             delay_turns=delay_turns, arrival=arrival)
     comp["delay_turns"] = delay_turns
@@ -501,7 +601,7 @@ def apply_delay_discount(comp, delay_turns, cfg, stage=None, round_num=None):
 
 
 def _maybe_delay(comp, clause, cfg, stage, round_num):
-    if comp.get("value", 0) <= 0:
+    if comp.get("value", 0) == 0:
         return comp
     return apply_delay_discount(comp, parse_delay_turns(clause), cfg,
                                 stage, round_num)
@@ -521,10 +621,10 @@ def turn_based_conditional_xp(cfg, stage, round_num, xp, clause):
     p_decay = cfg.get("conditional_probability_decay_per_turn", 0.97)
     v_decay = cfg.get("conditional_value_decay_per_turn", 0.98)
     xp_gold = cfg["xp_gold_each"]
-    gross = round(xp * turns * xp_gold, 1)
+    gross = _round1(xp * turns * xp_gold)
     expected_triggers = sum(p0 * p_decay ** t for t in range(turns))
-    value = round(sum(xp * xp_gold * p0 * (p_decay * v_decay) ** t
-                      for t in range(turns)), 1)
+    value = _round1(sum(xp * xp_gold * p0 * (p_decay * v_decay) ** t
+                        for t in range(turns)))
     bench = "가득" in (clause or "")
     label = (f"대기석 가득 시 경험치 {xp:g}/턴" if bench
              else f"조건 충족 시 경험치 {xp:g}/턴")
@@ -534,23 +634,159 @@ def turn_based_conditional_xp(cfg, stage, round_num, xp, clause):
             f"(경험치 약 {xp * expected_triggers:.1f}). "
             f"늦게 받는 경험치 할인까지 적용해 {value:g}점 "
             f"(매 턴 받는다고 치면 {gross:g}점, "
-            f"{round(value - gross, 1):g}점). 못 채운 턴은 0이다.")
+            f"{_round1(value - gross):g}점). 못 채운 턴은 0이다.")
     return {
         "label": f"{label} · 남은 기회 {turns}턴 · 조건 할인",
         "value": value,
         "gross_value": gross,
         "conditional_probability": p0,
-        "discount_value": round(value - gross, 1),
+        "discount_value": _round1(value - gross),
         "turn_based": True,
         "remaining_turns": turns,
         "per_turn_xp": xp,
-        "expected_triggers": round(expected_triggers, 1),
+        "expected_triggers": _round1(expected_triggers),
         "note": note,
     }
 
 
 def _clauses(t):
     return [c.strip() for c in re.split(r"[.。\n]", t) if c.strip()]
+
+
+def combat_points_to_gold(cfg, stage, tier, combat_points):
+    """전투 점수를 골드 환산으로 바꾼다.
+
+    같은 등급에서 전투 평균점과 돈 평균 골드가 같은 평균 증강 가치이므로
+    환산 비율은 돈 평균 / 전투 평균이다. 예: 4-2 골드 30/18=1.667.
+    """
+    avg = averages(cfg, stage, tier)
+    return combat_points * avg["money_gold"] / avg["combat_points"]
+
+
+def _stat_kwargs(text):
+    stat_keys = [("공격력", "ad"), ("주문력", "ap"),
+                 ("공격 속도", "attack_speed"), ("공격속도", "attack_speed"),
+                 ("피해 증폭", "amp"), ("체력", "hp"),
+                 ("내구력", "durability"), ("방어력", "armor"),
+                 ("마법 저항력", "mr"), ("마나 재생", "mana_regen")]
+    kwargs = {}
+    for word, key in stat_keys:
+        m = re.search(re.escape(word) + r"(?:을|를|이|가)?\s*(\d+(?:\.\d+)?)",
+                      text or "")
+        if m:
+            kwargs[key] = float(m.group(1))
+    return kwargs
+
+
+def _combat_points(cfg, kwargs):
+    s = cfg["stat_points"]
+    return (
+        max(kwargs.get("ad", 0) / s["ad_pct_per_point"],
+            kwargs.get("ap", 0) / s["ap_pct_per_point"])
+        + kwargs.get("attack_speed", 0) / s["as_pct_per_point"]
+        + kwargs.get("amp", 0) / s["amp_pct_per_point"]
+        + kwargs.get("hp", 0) / s["hp_per_point"]
+        + kwargs.get("durability", 0) / s["durability_pct_per_point"]
+        + max(kwargs.get("armor", 0) / s["armor_per_point"],
+              kwargs.get("mr", 0) / s["mr_per_point"])
+        + kwargs.get("mana_regen", 0) * s["mana_regen_points_each"]
+    )
+
+
+def _stat_scope(text):
+    t = text or ""
+    if ("뒤집개" in t and "프라이팬" in t and
+            any(w in t for w in ("보유", "착용", "장착", "아이템이",
+                                  "아이템은", "프라이팬이", "프라이팬은"))):
+        return "spatula_pan_holders", "뒤집개/프라이팬 보유자 스탯"
+    if any(w in t for w in ("해당 칸에 있는 챔피언", "챔피언 1명",
+                            "한 챔피언", "가장 강한 챔피언")):
+        return "single_champion", "챔피언 1명 스탯"
+    return "team", "팀 전체 스탯"
+
+
+def _stat_component(text, cfg, stage, tier, round_num):
+    kwargs = _stat_kwargs(text)
+    if not kwargs:
+        return None
+    points = _round1(_combat_points(cfg, kwargs))
+    if points <= 0:
+        return None
+    scope, label = _stat_scope(text)
+    factors = cfg.get("combat_scope_factor",
+                      DEFAULT_CONFIG["combat_scope_factor"])
+    scope_factor = factors.get(scope, 1.0)
+    converted = _round1(combat_points_to_gold(cfg, stage, tier, points))
+    value = _round1(converted * scope_factor)
+    avg = averages(cfg, stage, tier)
+    ratio = avg["money_gold"] / avg["combat_points"]
+    comp = {
+        "label": label,
+        "value": value,
+        "gross_value": converted,
+        "discount_value": _round1(value - converted),
+        "combat_points": points,
+        "combat_to_gold_ratio": round(ratio, 3),
+        "scope": scope,
+        "scope_factor": scope_factor,
+        "note": (f"전투 환산: 스탯 {points:g}점 x 돈/전투 평균 "
+                 f"{avg['money_gold']:g}/{avg['combat_points']:g} "
+                 f"= {converted:g}점, 범위 계수 {scope_factor:g} 적용 "
+                 f"= {value:g}점."),
+    }
+    if scope_factor < 1:
+        comp["discounts"] = [{
+            "kind": "scope", "before": converted, "value": value,
+            "factor": scope_factor,
+            "discount_value": _round1(value - converted),
+            "combat_points": points, "combat_to_gold_ratio": round(ratio, 3),
+            "scope": scope,
+        }]
+        comp["label"] = f"{label} · 범위 할인 {scope_factor * 100:.0f}%"
+    clause = next((c for c in _clauses(text)
+                   if _stat_kwargs(c)), text)
+    # 같은 문장 뒤의 처치 골드 조건을 앞의 스탯까지 할인하지 않는다.
+    clause = re.sub(r"처치\s*관여\s*\d+(?:\.\d+)?\s*회마다.*$", "", clause)
+    comp = apply_condition_discount(comp, clause, cfg)
+    return _maybe_delay(comp, clause, cfg, stage, round_num)
+
+
+def _repeat_takedown_gold_component(text, cfg, stage, round_num):
+    """'처치 관여 N회마다 M골드'를 남은 예상 관여 횟수로 계산한다."""
+    m = re.search(r"처치\s*관여\s*(\d+(?:\.\d+)?)\s*회마다\s*"
+                  r"(\d+(?:\.\d+)?)\s*골드", text or "")
+    if not m:
+        return None
+    per, gold = float(m.group(1)), float(m.group(2))
+    table = cfg.get("expected_takedowns_remaining",
+                    DEFAULT_CONFIG["expected_takedowns_remaining"])
+    expected = table.get(str(stage), 15) if isinstance(table, dict) else table
+    typical = cfg.get("typical_augment_round", {}).get(str(stage))
+    if round_num and typical:
+        expected = max(per, expected - (round_num - typical) * 2)
+    gross = _round1(expected / per * gold)
+    factor = cfg.get("repeat_gold_realization_factor", 0.85)
+    # 3 x 0.85 = 2.55는 화면 표시 기준 2.6으로 올린다.
+    value = _round1(gross * factor)
+    return {
+        "label": "처치 골드",
+        "value": value,
+        "gross_value": gross,
+        "discount_value": _round1(value - gross),
+        "expected_takedowns": expected,
+        "takedowns_per_gold": per,
+        "gold_per_trigger": gold,
+        "realization_factor": factor,
+        "discounts": [{
+            "kind": "repeat_realization", "before": gross, "value": value,
+            "factor": factor, "discount_value": _round1(value - gross),
+            "expected_takedowns": expected, "takedowns_per_gold": per,
+        }],
+        "note": (f"처치 골드: 예상 관여 {expected:g}회 / {per:g}회 x "
+                 f"{gold:g}골드 = {gross:g}점, 늦게 들어오는 만큼 "
+                 f"실현 계수 {factor:g} 적용 = {value:g}점."),
+    }
+
 
 
 def parse_components(text, cfg, stage, tier, round_num=None):
@@ -570,7 +806,7 @@ def parse_components(text, cfg, stage, tier, round_num=None):
                         ("실버", "silver")):
         if re.search(word + r"\s*증강[^.]{0,12}(얻|획득|받)", t):
             avg = averages(cfg, stage, gtier)["money_gold"]
-            val = round(avg * cfg.get("random_augment_factor", 1.0), 1)
+            val = _round1(avg * cfg.get("random_augment_factor", 1.0))
             clause = next((c for c in _clauses(t)
                            if word + " 증강" in c.replace("  ", " ")), t)
             comps.append(_maybe_delay(apply_condition_discount(
@@ -590,13 +826,23 @@ def parse_components(text, cfg, stage, tier, round_num=None):
     if m:
         n = int(m.group(1))
         clause = next((c for c in _clauses(t) if "상징" in c), "")
-        is_random = "무작위" in clause
+        is_random = "무작위" in clause or "무작위" in t
         choice = not is_random
         kind_label = "무작위 상징" if is_random else "상징"
-        comps.append(apply_condition_discount(apply_emblem_deck_fit(
-            {"label": f"{kind_label} {n}개(즉시)",
-             "value": round(n * emblem_gold, 1)}, cfg, stage, choice),
-            clause, cfg))
+        first_delay = parse_delay_turns(clause)
+        # '전투 3회 후 상징 1개'처럼 첫 상징 자체가 지연 보상이면
+        # 즉시분으로 세지 않는다.
+        if first_delay and not re.search(r"즉시[^.]{0,12}상징|상징[^.]{0,12}즉시", clause):
+            comps.append(apply_delay_discount(apply_emblem_deck_fit(
+                {"label": f"{first_delay}턴 후 {kind_label} {n}개",
+                 "value": _round1(n * emblem_gold)},
+                cfg, stage, choice),
+                first_delay, cfg, stage, round_num))
+        else:
+            comps.append(apply_condition_discount(apply_emblem_deck_fit(
+                {"label": f"{kind_label} {n}개(즉시)",
+                 "value": _round1(n * emblem_gold)}, cfg, stage, choice),
+                clause, cfg))
         m2 = re.search(r"(?:전투\s*(\d+)\s*회|(\d+)\s*(?:턴|라운드))\s*후"
                        r"[^.]{0,12}?(\d+)\s*개\s*더", t)
         if m2:
@@ -604,7 +850,7 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             n2 = int(m2.group(3))
             comps.append(apply_delay_discount(apply_emblem_deck_fit(
                 {"label": f"{delay_turns}턴 후 {kind_label} {n2}개",
-                 "value": round(n2 * emblem_gold, 1)},
+                 "value": _round1(n2 * emblem_gold)},
                 cfg, stage, choice),
                 delay_turns, cfg, stage, round_num))
 
@@ -619,8 +865,14 @@ def parse_components(text, cfg, stage, tier, round_num=None):
              "value": cost * n * cfg.get("champion_gold_per_cost", 1)},
             clause, cfg), clause, cfg, stage, round_num))
 
+    repeat_gold = _repeat_takedown_gold_component(t, cfg, stage, round_num)
+    if repeat_gold:
+        comps.append(repeat_gold)
+
     # 골드 획득/손실 (증강 획득 문구의 등급 단어와 겹치지 않게 숫자+골드만)
     for clause in _clauses(t):
+        if repeat_gold and "처치" in clause and "회마다" in clause:
+            continue
         for m in re.finditer(r"(\d+(?:\.\d+)?)\s*골드", clause):
             amount = float(m.group(1))
             if re.search(r"잃|소모|지불|차감", clause):
@@ -664,31 +916,62 @@ def parse_components(text, cfg, stage, tier, round_num=None):
     # 아이템 지급 (상징은 위에서 따로 셌으므로 제외)
     item_words = [("찬란한 아이템", "radiant"), ("유물 아이템", "artifact"),
                   ("완성 아이템", "completed"), ("조합 아이템", "component"),
-                  ("재료 아이템", "component")]
+                  ("재료 아이템", "component"), ("뒤집개", "spatula"),
+                  ("프라이팬", "spatula")]
+    gained_component_count = 0
+    gained_special_count = 0
     for word, key in item_words:
-        m = re.search(re.escape(word) + r"\s*(\d+)?\s*개?", t)
-        if m and re.search(r"획득|얻|받|모루", t):
-            n = int(m.group(1)) if m.group(1) else 1
-            pts = cfg["item_points"][key]
-            clause = next((c for c in _clauses(t) if word in c), "")
-            comps.append(_maybe_delay(apply_condition_discount(
-                {"label": f"{word} {n}개",
-                 "value": round(n * pts * stage_base, 1)}, clause, cfg),
-                clause, cfg, stage, round_num))
+        # 획득 문장이 있는 절에서만 센다. '뒤집개 및 프라이팬이 스탯을
+        # 얻습니다' 같은 스탯 문장을 아이템 지급으로 또 세지 않는다.
+        clause = next((c for c in _clauses(t)
+                       if word in c and re.search(r"획득|얻|받|모루", c)
+                       and not _stat_kwargs(c)), "")
+        if not clause:
+            continue
+        m = re.search(re.escape(word) + r"\s*(\d+)?\s*개?", clause)
+        if not m:
+            continue
+        n = int(m.group(1)) if m.group(1) else 1
+        if key == "component":
+            gained_component_count += n
+        if key == "spatula":
+            gained_special_count += n
+        pts = cfg["item_points"][key]
+        comp = {"label": f"{word} {n}개",
+                "value": _round1(n * pts * stage_base)}
+        if key == "spatula":
+            # 뒤집개/프라이팬 자체는 상징 방향이 덱과 맞아야 제값을 한다.
+            comp = apply_emblem_deck_fit(comp, cfg, stage, choice=False)
+        comps.append(_maybe_delay(apply_condition_discount(
+            comp, clause, cfg), clause, cfg, stage, round_num))
 
     # 판도라식 대기석 변환: 아이템 자체가 아니라 무작위 교체 선택권이다.
     # 고점 가치(스테이지별 추정)를 그대로 더하지 않고, 원하는 아이템을
     # 뽑지 못할 위험을 할인한 기대값만 반영한다.
-    if re.search(r"대기석(?:의|에\s*있는)?\s*아이템[^.]{0,24}"
+    if re.search(r"대기석(?:의|에\s*있는)?[^.]{0,24}아이템[^.]{0,24}"
                  r"(?:무작위|랜덤)[^.]{0,24}(?:변|바뀌)", t):
         gross_table = cfg.get(
             "bench_item_transform_gross_value",
             DEFAULT_CONFIG["bench_item_transform_gross_value"])
         gross = gross_table.get(str(stage), 10) \
             if isinstance(gross_table, dict) else gross_table
+        # 변환 가능한 아이템 개수는 설명에서 확인되는 획득 조합 아이템
+        # 개수를 우선 쓴다. 기존 대기석 아이템 수는 화면 글자만으로
+        # 알 수 없어 임의로 더하지 않는다.
+        pool = ("special_component"
+                if re.search(r"대기석[^.]{0,20}(뒤집개|프라이팬)", t)
+                else "standard_component")
+        item_count = (gained_special_count if pool == "special_component"
+                      else gained_component_count) or cfg.get(
+            "assumed_bench_item_count", 1)
         comps.append(apply_bench_item_transform_risk(
-            {"label": "대기석 변환", "value": round(float(gross), 1)},
-            cfg, stage))
+            {"label": "대기석 변환", "value": _round1(float(gross))},
+            cfg, stage, item_count=item_count, round_num=round_num,
+            pool=pool))
+
+    stat_comp = _stat_component(t, cfg, stage, tier, round_num)
+    if stat_comp:
+        comps.append(stat_comp)
 
     def order(comp):
         label = comp.get("label", "")
@@ -700,6 +983,8 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             return 2
         if "아이템" in label and "대기석 변환" not in label:
             return 3
+        if "뒤집개" in label or "프라이팬" in label:
+            return 3
         if "골드" in label:
             return 4
         if "경험치" in label:
@@ -708,20 +993,19 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             return 6
         if "대기석 변환" in label:
             return 7
-        return 8
+        if "스탯" in label:
+            return 8
+        if "처치 골드" in label:
+            return 9
+        return 10
 
     return sorted(comps, key=order)
 
 
 def _is_composite(text, comps):
-    if len(comps) >= 2:
-        return True
-    if len(comps) == 1:
-        label = comps[0]["label"]
-        return any(k in label for k in
-                   ("증강 획득", "상징", "챔피언", "조건", "손실",
-                    "대기석 변환"))
-    return False
+    # 후보 가치는 종류와 상관없이 골드 환산으로 통일한다.
+    # 돈/전투/아이템 점수를 섞어 표시하면 기준과 이득 점수가 어긋난다.
+    return bool(comps)
 
 
 def parse_offer(text, cfg=None, stage=2, tier="silver", round_num=None):
@@ -778,7 +1062,7 @@ def parse_offer(text, cfg=None, stage=2, tier="silver", round_num=None):
 
 def score_composite(cfg, stage, tier, components):
     """복합 효과를 골드 환산 합계로, 기준은 돈 증강 평균과 비교한다."""
-    value = round(sum(c["value"] for c in components), 1)
+    value = _round1(sum(c["value"] for c in components))
     avg = averages(cfg, stage, tier)["money_gold"]
     r = _result("composite", value, avg)
     r["breakdown"] = components

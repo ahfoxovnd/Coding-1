@@ -28,10 +28,12 @@ c = r["candidates"]
 assert c[0]["value"] == 20 and c[0]["avg"] == 10 and c[0]["value_tier"] == "S"
 # 스테이지·등급 기준 평균 대비 이득/손해 점수
 assert c[0]["diff"] == 10 and c[0]["diff_label"] == "+10점 이득", c[0]
-assert c[1]["value"] == 20 and c[1]["avg"] == 12
-assert c[1]["diff"] == 8 and c[1]["diff_label"] == "+8점 이득", c[1]
-assert c[2]["kind"] == "item" and c[2]["value"] == 3 and c[2]["avg"] == 2
-assert c[2]["diff"] == 1 and c[2]["diff_label"] == "+1점 이득", c[2]
+# 후보 가치는 돈/전투/아이템 종류와 상관없이 골드 환산으로 통일한다.
+# 전투 20점 x 돈/전투 평균 10/12 = 16.7점, 조합 3개 x 스테이지 기준값 5 = 15점.
+assert c[1]["value"] == 16.7 and c[1]["avg"] == 10
+assert c[1]["diff"] == 6.7 and c[1]["diff_label"] == "+6.7점 이득", c[1]
+assert c[2]["kind"] == "composite" and c[2]["value"] == 15 and c[2]["avg"] == 10
+assert c[2]["diff"] == 5 and c[2]["diff_label"] == "+5점 이득", c[2]
 # 손해·동일·미확인 표시
 assert scoring.diff_label(-3) == "-3점 손해"
 assert scoring.diff_label(0) == "0점 (기준과 같음)"
@@ -132,42 +134,102 @@ assert scoring.condition_probability(cfg, "즉시 획득합니다") is None
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n승리하면 10골드를 획득합니다.")
 assert _r["candidates"][0]["value"] == 5, _r
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n승리하면 팀 전체 공격력 20% 증가")
-assert _r["candidates"][0]["value"] == 10, _r
+assert _r["candidates"][0]["value"] == 8.4, _r  # 16.7 x 50%
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n팀 전체 공격력 20% 증가")
-assert _r["candidates"][0]["value"] == 20, _r
+assert _r["candidates"][0]["value"] == 16.7, _r
+# 지연 골드는 앞의 전투 횟수를 골드로 오인하지 않고, 시점 조건과
+# 지연 할인을 이중으로 곱하지 않는다. 10 x 0.95^3 = 8.6.
+_r = scoring.analyze_screen_text(cfg, td, "2-1\n전투 3회 후 10골드를 획득합니다.")
+assert _r["candidates"][0]["value"] == 8.6, _r
+assert scoring.condition_probability(cfg, "전투 3회 후 획득") is None
+# 첫 상징 자체가 지연 보상이면 즉시분으로 세지 않는다.
+_r = scoring.analyze_screen_text(
+    cfg, td, "2-1\n전투 3회 후 무작위 상징 1개를 획득합니다.")
+assert _r["candidates"][0]["value"] == 8.7, _r
+assert len(_r["candidates"][0]["breakdown"]) == 1, _r
 # 카드 자체는 골드(기준 15), 획득 프리즘 평균 25 - 8골드 = 17, +2 이득
 assert c4["무작위 상자 II"]["tier"] == "gold" and c4["무작위 상자 II"]["avg"] == 15, c4
 assert c4["무작위 상자 II"]["value"] == 17 and c4["무작위 상자 II"]["diff"] == 2, c4
 assert c4["무작위 상자 II"]["meta_tier"] == "S", c4
 assert [b["value"] for b in c4["무작위 상자 II"]["breakdown"]] == [25, -8]
 
-# 판도라의 아이템 II++ (4-2 골드, 기준 30점): 대기석 변환 고점 12점을
-# 그대로 더하지 않는다. 원하는 아이템 확률 35%, 안 맞으면 잔존 가치
-# 20%만 인정해 기대 계수 0.48, 변환 가치는 5.8점이다.
-# 조합 2개 20 + 7골드 + 변환 5.8 = 32.8, 기준보다 +2.8점.
+# 판도라의 아이템 II++ (4-2 골드, 기준 30점): 대기석 변환 확률은
+# 종류 수·아이템 개수·라운드 수로 계산한다. 일반 조합은 8종 안에서만,
+# 뒤집개/프라이팬은 그 2종 안에서만 변환되므로 풀을 분리한다.
+# 확인되는 아이템 2개 x 3라운드 = 6회, 원하는 일반 조합 1종 성공 확률은
+# 1-(7/8)^6 = 55.1%. 실패 잔존 20%를 반영한 계수는 0.641,
+# 변환 가치는 12 x 0.641 = 7.7점이다.
+# 조합 2개 20 + 7골드 + 변환 7.7 = 34.7, 기준보다 +4.7점.
 text5 = """4-2
 판도라의 아이템 II++
 라운드 시작: 대기석의 아이템이 무작위로 변합니다.
-무작위 조합 아이템 2개와 7골드를 획득합니다."""
+무작위 조합 아이템 2개와 7골드를 획득합니다.
+이 몸 등장
+우측 하단 모서리에 챔피언십 칸을 획득합니다. 해당 칸에 있는 챔피언은 피해 증폭을 15%, 공격 속도를 15% 얻고 처치 관여 5회마다 1골드를 떨어뜨립니다.
+U.R.F
+뒤집개 1개를 획득합니다. 뒤집개 및 프라이팬이 공격 속도를 20%, 마나 재생을 3 얻습니다."""
 r5 = scoring.analyze_screen_text(cfg, td, text5, stage=4, tier="gold")
-assert len(r5["candidates"]) == 1, r5
-_pandora = r5["candidates"][0]
-assert _pandora["name"] == "판도라의 아이템 II++", _pandora
+assert len(r5["candidates"]) == 3, r5
+c5 = {x["name"]: x for x in r5["candidates"]}
+_pandora = c5["판도라의 아이템 II++"]
 assert _pandora["tier"] == "gold" and _pandora["avg"] == 30, _pandora
-assert _pandora["value"] == 32.8 and _pandora["diff"] == 2.8, _pandora
-assert _pandora["value_tier"] == "B", _pandora
+assert _pandora["value"] == 34.7 and _pandora["diff"] == 4.7, _pandora
+assert _pandora["value_tier"] == "A" and _pandora["meta_tier"] == "S+", _pandora
 _transform = [b for b in _pandora["breakdown"]
               if "대기석 변환" in b["label"]][0]
-assert _transform["gross_value"] == 12 and _transform["value"] == 5.8, _transform
-assert _transform["desired_probability"] == 0.35, _transform
-assert _transform["random_item_factor"] == 0.48, _transform
-assert _transform["discount_value"] == -6.2, _transform
+assert _transform["gross_value"] == 12 and _transform["value"] == 7.7, _transform
+assert _transform["desired_probability"] == 0.5512, _transform
+assert _transform["random_item_factor"] == 0.641, _transform
+assert _transform["discount_value"] == -4.3, _transform
+assert _transform["transform_pool"] == "standard_component", _transform
+assert _transform["transform_types"] == 8, _transform
+assert _transform["transform_item_count"] == 2, _transform
+assert _transform["transform_rounds"] == 3, _transform
+assert _transform["transform_trials"] == 6, _transform
 assert [d["kind"] for d in _transform["discounts"]] == ["random_item_risk"]
-assert "무작위 위험 할인" in _transform["note"]
-# 스테이지가 낮으면 덱 방향을 바꾸기 쉬워 기대 계수가 높다
-assert scoring.bench_item_transform_factor(cfg, 2) == (0.64, 0.55, 0.2)
-assert scoring.bench_item_transform_factor(cfg, 3) == (0.56, 0.45, 0.2)
-assert scoring.bench_item_transform_factor(cfg, 4) == (0.48, 0.35, 0.2)
+assert "일반 조합 8종" in _transform["note"]
+assert "뒤집개/프라이팬은 그 안에서만" in _transform["note"]
+# 종류 수·아이템 개수·라운드 수 확률: 일반 8종과 특수 2종을 섞지 않는다.
+_std = scoring.item_transform_probability(
+    cfg, "standard_component", item_count=2, rounds=3)
+assert _std["types"] == 8 and _std["trials"] == 6, _std
+assert _std["probability_one"] == 0.125, _std
+assert _std["probability_eventual"] == 0.5512, _std
+_special = scoring.item_transform_probability(
+    cfg, "special_component", item_count=1, rounds=3)
+assert _special["types"] == 2 and _special["probability_one"] == 0.5, _special
+assert _special["probability_eventual"] == 0.875, _special
+assert scoring.bench_item_transform_factor(
+    cfg, 4, item_count=2, round_num=2)[:3] == (0.641, 0.5512, 0.2)
+assert scoring.bench_item_transform_factor(
+    cfg, 4, item_count=1, round_num=2,
+    pool="special_component")[:3] == (0.9, 0.875, 0.2)
+
+# 이 몸 등장: 스탯 30점은 전투 점수라서 30 x 0.7 = 21로 계산하면 안 된다.
+# 30 x 돈/전투 평균 30/18 = 50, 챔피언 1명 제한 0.7 적용 = 35.
+# 처치 골드는 예상 관여 15회 / 5 x 실현 계수 0.85 = 2.6. 합계 37.6.
+_body = c5["이 몸 등장"]
+assert _body["value"] == 37.6 and _body["diff"] == 7.6, _body
+assert _body["value_tier"] == "A" and _body["meta_tier"] == "A", _body
+assert _body["recommended"], _body
+_body_stat, _body_gold = _body["breakdown"]
+assert _body_stat["combat_points"] == 30, _body_stat
+assert _body_stat["gross_value"] == 50 and _body_stat["value"] == 35, _body_stat
+assert _body_stat["scope_factor"] == 0.7, _body_stat
+assert "conditional_probability" not in _body_stat, _body_stat
+assert _body_gold["value"] == 2.6 and _body_gold["gross_value"] == 3, _body_gold
+
+# U.R.F: 뒤집개 20 x 덱 적합 0.52 = 10.4.
+# 스탯은 공속 20 + 마나 재생 3x8 = 전투 44점,
+# 44 x 30/18 = 73.3, 보유자 제한 0.35 적용 = 25.7. 합계 36.1.
+_urf = c5["U.R.F"]
+assert _urf["value"] == 36.1 and _urf["diff"] == 6.1, _urf
+assert _urf["value_tier"] == "A" and _urf["meta_tier"] == "A", _urf
+_urf_item, _urf_stat = _urf["breakdown"]
+assert _urf_item["value"] == 10.4, _urf_item
+assert _urf_stat["combat_points"] == 44, _urf_stat
+assert _urf_stat["gross_value"] == 73.3 and _urf_stat["value"] == 25.7, _urf_stat
+assert _urf_stat["scope_factor"] == 0.35, _urf_stat
 
 print("모든 테스트 통과")
 
@@ -176,6 +238,8 @@ assert scoring.augment_rarity("무작위 상자 II") == "gold"
 assert scoring.augment_rarity("무작위 상자") == "silver"
 assert scoring.augment_rarity("프리즘 티켓") == "prismatic"
 assert scoring.augment_rarity("가지 뻗기") == "silver"
+assert scoring.augment_rarity("이 몸 등장") == "gold"
+assert scoring.augment_rarity("U.R.F") == "gold"
 assert scoring.classify_rgb(180, 180, 185) == "silver"
 assert scoring.classify_rgb(222, 173, 52) == "gold"
 assert scoring.classify_rgb(150, 80, 220) == "prismatic"
