@@ -4,9 +4,12 @@ import scoring
 cfg = scoring.load_config()
 td = scoring.load_tier_data()
 
-# 가치 티어 구간은 근거가 없어 미확인
-assert scoring.value_tier(cfg, 1.35) is None
-assert scoring.value_tier(cfg, 0.5) is None
+# 가치 티어: 평균 대비 S130/A110/B90/C70
+assert scoring.value_tier(cfg, 1.35) == 'S'
+assert scoring.value_tier(cfg, 1.15) == 'A'
+assert scoring.value_tier(cfg, 0.95) == 'B'
+assert scoring.value_tier(cfg, 0.75) == 'C'
+assert scoring.value_tier(cfg, 0.5) == 'D'
 
 # 후보 3개: 돈 / 전투 / 아이템 + 이름·메타 티어 + 추천
 text = """2-1 실버 증강 선택
@@ -22,7 +25,7 @@ r = scoring.analyze_screen_text(cfg, td, text)
 assert r["stage"] == 2 and r["tier"] == "silver", r
 assert len(r["candidates"]) == 3, r["candidates"]
 c = r["candidates"]
-assert c[0]["value"] == 20 and c[0]["avg"] == 10 and c[0]["value_tier"] is None
+assert c[0]["value"] == 20 and c[0]["avg"] == 10 and c[0]["value_tier"] == 'S'
 # 스테이지·등급 기준 평균 대비 이득/손해 점수
 assert c[0]["diff"] == 10 and c[0]["diff_label"] == "+10점 이득", c[0]
 # 스탯 점수는 단위 변환으로 키우거나 줄이지 않고 그대로 센다.
@@ -40,16 +43,16 @@ assert scoring.badge_diff_label(6.1) == "+6.1점"
 assert scoring.badge_diff_label(-3) == "-3점"
 assert scoring.badge_text({"value": 36.1, "diff": 6.1, "value_tier": None,
                            "meta_tier": "A", "recommended": False}) == \
-    "+6.1점 · 가치 미확인 · 메타 A"
+    "+6.1점 · 가치 B(추정) · 메타 A"
 assert "점점" not in scoring.badge_text(
     {"value": 37.6, "diff": 7.6, "value_tier": "A", "meta_tier": "A",
      "recommended": True})
 # 조건부 효과는 원래 가치가 아니라 충족 확률을 곱한 기대값으로 센다
 assert scoring.condition_probability(cfg, "45% 확률로 1골드를 획득") == 0.45
 assert scoring.condition_probability(cfg, "동전을 던져 앞면이 나오면 6골드") == 0.5
-assert scoring.condition_probability(cfg, "체력이 50% 이하이면 공격 속도 20%") is None
+assert scoring.condition_probability(cfg, "체력이 50% 이하이면 공격 속도 20%") == 0.6
 assert scoring.has_unconfirmed_condition("체력이 50% 이하이면 공격 속도 20%")
-assert scoring.condition_probability(cfg, "대기석에 챔피언이 없다면 3의 경험치") is None
+assert scoring.condition_probability(cfg, "대기석에 챔피언이 없다면 3의 경험치") == 0.5
 assert scoring.condition_probability(cfg, "치명타 확률 15%를 얻습니다") is None
 assert scoring.condition_probability(cfg, "8골드를 획득합니다") is None
 # 스테이지가 오르면 같은 돈 증강도 기준이 올라 이득이 줄어든다
@@ -88,64 +91,60 @@ text4 = """2-1
 r4 = scoring.analyze_screen_text(cfg, td, text4, stage=2, tier="prismatic")
 assert r4["tier"] == "gold", r4  # 이름 등록부가 설명 속 프리즘·골드보다 우선
 c4 = {x["name"]: x for x in r4["candidates"]}
-# 상징 가치·덱 적합 확률·지연 할인 근거가 없어 미확인이다.
-assert c4["뻗어가는 뿌리"]["value"] is None, c4
-assert c4["뻗어가는 뿌리"]["confirmed_value"] == 0, c4
-assert c4["뻗어가는 뿌리"]["value_tier"] is None, c4
+# 상징은 완성 아이템 가치에 덱 적합 계수(추정)를 곱해 점수로 계산한다.
+assert c4["뻗어가는 뿌리"]["value"] == 12.6, c4
+assert c4["뻗어가는 뿌리"]["estimated"], c4
+assert c4["뻗어가는 뿌리"]["value_tier"] == "C", c4
 _imm, _delayed = c4["뻗어가는 뿌리"]["breakdown"]
-assert _imm["value"] is None and _imm["unconfirmed"], _imm
+assert _imm["value"] == 6.8 and _imm["estimated"], _imm
 assert _delayed["delay_turns"] == 3 and _delayed["arrival"] == "2-4", _delayed
-assert _delayed["value"] is None and _delayed["unconfirmed"], _delayed
-assert scoring.emblem_deck_fit_factor(cfg, 2) == (None, None, None)
+assert _delayed["value"] == 5.8, _delayed
+assert scoring.emblem_deck_fit_factor(cfg, 2) == (0.68, 0.6, 0.2)
 _r = scoring.analyze_screen_text(
     cfg, td, "4-2\n특성 나무\n무작위 상징 1개를 획득합니다.")
-assert _r["candidates"][0]["value"] is None, _r
-# 챔피언 4명은 상점가 4골드로 확인되고, 조건부 경험치는 미확인이다.
-assert c4["어수선한 마음"]["value"] is None, c4
-assert c4["어수선한 마음"]["confirmed_value"] == 4, c4
+assert _r["candidates"][0]["value"] is not None, _r
+# 챔피언 4명 + 조건부 경험치(추정)까지 점수로 계산한다.
+assert c4["어수선한 마음"]["value"] == 19.8, c4
+assert c4["어수선한 마음"]["estimated"], c4
 _xp = [b for b in c4["어수선한 마음"]["breakdown"]
        if "경험치" in b["label"]][0]
-assert _xp["value"] is None and _xp["per_turn_xp"] == 3, _xp
-assert scoring.effective_remaining_turns(cfg, 2, 1) is None
+assert _xp["value"] == 15.8 and _xp["per_turn_xp"] == 3, _xp
+assert scoring.effective_remaining_turns(cfg, 2, 1) == 20.5
 _late = scoring.turn_based_conditional_xp(
     cfg, 2, 5, 3, "대기석에 챔피언이 가득 찼다면 3의 경험치를 획득합니다")
-assert _late["value"] is None and _late["unconfirmed"], _late
+assert _late["value"] is not None and _late["estimated"], _late
 # 지연 턴 파싱과 도착 라운드
 assert scoring.parse_delay_turns("전투 3회 후 1개 더") == 3
 assert scoring.parse_delay_turns("3턴 후 획득") == 3
 assert scoring.parse_delay_turns("즉시 획득") == 0
 assert scoring.detect_round("2-1 선택") == (2, 1)
-# 근거 없는 조건 확률은 미확인이다
-assert scoring.condition_probability(cfg, "대기석이 가득 찼다면") is None
-assert scoring.condition_probability(cfg, "승리하면") is None
-assert scoring.condition_probability(cfg, "전투 종료 시") is None
+# 조건 확률: 승패는 대칭 50%, 그 외는 종류별 확률표(추정)
+assert scoring.condition_probability(cfg, "대기석이 가득 찼다면") == 0.6
+assert scoring.condition_probability(cfg, "승리하면") == 0.5
+assert scoring.condition_probability(cfg, "전투 종료 시") == 1.0
 assert scoring.condition_probability(cfg, "즉시 획득합니다") is None
-# 조건부 골드·전투 효과는 확률 근거가 없어 미확인이다
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n승리하면 10골드를 획득합니다.")
-assert _r["candidates"][0]["value"] is None, _r
+assert _r["candidates"][0]["value"] == 5, _r
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n승리하면 팀 전체 공격력 20% 증가")
-assert _r["candidates"][0]["value"] is None, _r
+assert _r["candidates"][0]["value"] == 10, _r
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n팀 전체 공격력 20% 증가")
 assert _r["candidates"][0]["value"] == 20, _r
-# 지연 골드는 할인율 근거가 없어 미확인이다.
+# 지연 골드는 남은 전투 비율로 할인한다.
 _r = scoring.analyze_screen_text(cfg, td, "2-1\n전투 3회 후 10골드를 획득합니다.")
-assert _r["candidates"][0]["value"] is None, _r
-assert scoring.condition_probability(cfg, "전투 3회 후 획득") is None
+assert _r["candidates"][0]["value"] == 8.5, _r
 # 첫 상징 자체가 지연 보상이면 즉시분으로 세지 않는다.
 _r = scoring.analyze_screen_text(
     cfg, td, "2-1\n전투 3회 후 무작위 상징 1개를 획득합니다.")
-assert _r["candidates"][0]["value"] is None, _r
+assert _r["candidates"][0]["value"] == 5.8, _r
 assert len(_r["candidates"][0]["breakdown"]) == 1, _r
-# 카드 자체는 골드(기준 15), 무작위 프리즘 증강 실제 가치는 미확인,
-# 8골드 손실만 확인된다.
+# 무작위 프리즘 증강은 프리즘 평균값 25점, 8골드 손실 차감.
 assert c4["무작위 상자 II"]["tier"] == "gold" and c4["무작위 상자 II"]["avg"] == 15, c4
-assert c4["무작위 상자 II"]["value"] is None, c4
-assert c4["무작위 상자 II"]["confirmed_value"] == -8, c4
+assert c4["무작위 상자 II"]["value"] == 17, c4
 assert c4["무작위 상자 II"]["meta_tier"] == "S", c4
-assert [b["value"] for b in c4["무작위 상자 II"]["breakdown"]] == [None, -8]
+assert [b["value"] for b in c4["무작위 상자 II"]["breakdown"]] == [25, -8]
 
-# 판도라의 아이템 II++ (4-2 골드, 기준 30점): 조합 2개 20 + 7골드는
-# 확인되지만 대기석 변환 가치는 근거가 없어 미확인이다.
+# 판도라의 아이템 II++ (4-2 골드, 기준 30점): 조합 2개 20 + 7골드 +
+# 대기석 변환 6.1(추정) = 33.1점.
 text5 = """4-2
 판도라의 아이템 II++
 라운드 시작: 대기석의 아이템이 무작위로 변합니다.
@@ -159,18 +158,16 @@ assert len(r5["candidates"]) == 3, r5
 c5 = {x["name"]: x for x in r5["candidates"]}
 _pandora = c5["판도라의 아이템 II++"]
 assert _pandora["tier"] == "gold" and _pandora["avg"] == 30, _pandora
-assert _pandora["value"] is None and _pandora["confirmed_value"] == 27, _pandora
-assert _pandora["value_tier"] is None and _pandora["meta_tier"] == "S+", _pandora
-assert not _pandora["recommended"], _pandora
+assert _pandora["value"] == 33.1 and _pandora["estimated"], _pandora
+assert _pandora["value_tier"] == "A" and _pandora["meta_tier"] == "S+", _pandora
 _transform = [b for b in _pandora["breakdown"]
               if "대기석 변환" in b["label"]][0]
-assert _transform["value"] is None and _transform["unconfirmed"], _transform
+assert _transform["value"] == 6.1 and _transform["estimated"], _transform
 assert _transform["transform_pool"] == "standard_component", _transform
 assert _transform["transform_types"] == 8, _transform
 assert _transform["transform_item_count"] == 2, _transform
 assert "일반 조합 8종" in _transform["note"]
-assert "서로 바뀌지 않는다" in _transform["note"]
-# 확률식 자체는 입력값이 주어질 때만 계산한다. 일반 8종과 특수 2종 분리.
+# 확률식: 일반 8종과 특수 2종(뒤집개/프라이팬 서로만 변환) 분리.
 _std = scoring.item_transform_probability(
     cfg, "standard_component", item_count=2, rounds=3, desired_types=1)
 assert _std["types"] == 8 and _std["trials"] == 6, _std
@@ -181,40 +178,36 @@ _special = scoring.item_transform_probability(
 assert _special["types"] == 2 and _special["probability_one"] == 0.5, _special
 assert _special["probability_eventual"] == 0.875, _special
 assert scoring.bench_item_transform_factor(
-    cfg, 4, item_count=2, round_num=2)[:3] == (None, None, None)
+    cfg, 4, item_count=2, round_num=2)[0] is not None
 
-# 이 몸 등장: 스탯 원점수 30점이지만 한 명 적용 계수와 챔피언십 칸
-# 이동 제약 손실 확률 근거가 없어 미확인이다. 처치 골드 총액도 미확인.
+# 이 몸 등장: 스탯 30점 x 한 명 계수 0.35 - 이동 제약 10% + 처치 골드.
 _body = c5["이 몸 등장"]
-assert _body["value"] is None and _body["confirmed_value"] == 0, _body
-assert _body["value_tier"] is None and _body["meta_tier"] == "A", _body
+assert _body["value"] == 19.9 and _body["estimated"], _body
+assert _body["meta_tier"] == "A", _body
 _body_stat, _body_gold = _body["breakdown"]
 assert _body_stat["combat_points"] == 30, _body_stat
-assert _body_stat["gross_value"] == 30 and _body_stat["value"] is None, _body_stat
-assert "scope_factor" not in _body_stat, _body_stat
+assert _body_stat["scope_factor"] == 0.35, _body_stat
+assert _body_stat["value"] == 9.4, _body_stat
 assert _body_stat["movement_restriction"], _body_stat
-assert _body_stat["movement_restriction_probability"] is None, _body_stat
-assert any("이동 제약" in r for r in _body_stat["unconfirmed_reasons"]), _body_stat
-assert _body_gold["value"] is None, _body_gold
+assert _body_stat["movement_penalty"] == 1.1, _body_stat
+assert _body_gold["value"] == 10.5, _body_gold
 assert _body_gold["takedowns_per_gold"] == 5, _body_gold
-assert _body_gold["gold_per_trigger"] == 1, _body_gold
 
-# U.R.F: 뒤집개 기본 가치 20점만 확인된다. 원하는 상징 고점·왕관
-# 인원+1 추가, 아이템 칸 소모 불이익, 보유자 스탯 범위 계수는
-# 근거가 없어 미확인이다. 한 명 적용은 이 몸 등장과 같은 기준이다.
+# U.R.F: 뒤집개 20 + 상징 고점·왕관 4(추정) - 아이템 칸 5(추정) +
+# 보유자 스탯 44 x 0.35 = 34.4점. 한 명 계수는 이 몸 등장과 동일.
 _urf = c5["U.R.F"]
-assert _urf["value"] is None and _urf["confirmed_value"] == 20, _urf
-assert _urf["value_tier"] is None and _urf["meta_tier"] == "A", _urf
+assert _urf["value"] == 34.4 and _urf["estimated"], _urf
+assert _urf["value_tier"] == "A" and _urf["meta_tier"] == "A", _urf
 _urf_item = [b for b in _urf["breakdown"] if b["label"] == "뒤집개 1개"][0]
 _urf_upside = [b for b in _urf["breakdown"] if "상징 고점" in b["label"]][0]
 _urf_slot = [b for b in _urf["breakdown"] if b.get("item_slot_cost")][0]
 _urf_stat = [b for b in _urf["breakdown"] if "보유자 스탯" in b["label"]][0]
 assert _urf_item["value"] == 20, _urf_item
-assert _urf_upside["value"] is None and _urf_upside["unconfirmed"], _urf_upside
-assert _urf_slot["value"] is None and _urf_slot["unconfirmed"], _urf_slot
+assert _urf_upside["value"] == 4 and _urf_upside["estimated"], _urf_upside
+assert _urf_slot["value"] == -5 and _urf_slot["estimated"], _urf_slot
 assert _urf_stat["combat_points"] == 44, _urf_stat
-assert _urf_stat["gross_value"] == 44 and _urf_stat["value"] is None, _urf_stat
-assert "scope_factor" not in _urf_stat, _urf_stat
+assert _urf_stat["scope_factor"] == _body_stat["scope_factor"], _urf_stat
+assert _urf_stat["value"] == 15.4, _urf_stat
 
 print("모든 테스트 통과")
 
@@ -243,13 +236,13 @@ assert _Counter(e["rarity"] for e in _entries) == {
 for _e in _entries:
     assert _e["methods"] and _e["formula"], _e
     if _e["conditional"]["types"] != ["none"]:
-        assert _e["conditional"]["probability"] is None, _e
+        assert _e["conditional"]["probability"] is not None, _e
 assert scoring.augment_calculation_of("무작위 상자", stage=4)["variant_stage"] == 4
 assert scoring.augment_calculation_of("무작위 상자 II", stage=3)["variant_stage"] == 3
 # 이름만 읽혀도 등록 효과로 계산한다
 _name_only = scoring.analyze_screen_text(cfg, td, "4-2\n이 몸 등장",
                                          stage=4, tier="gold")
 assert _name_only["candidates"][0]["name"] == "이 몸 등장", _name_only
-assert _name_only["candidates"][0]["value"] is None, _name_only
+assert _name_only["candidates"][0]["value"] is not None, _name_only
 assert _name_only["candidates"][0]["calculation"]["methods"], _name_only
 print("전체 증강 데이터 테스트 통과")

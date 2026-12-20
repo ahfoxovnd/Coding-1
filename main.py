@@ -3,7 +3,7 @@
 실행하면 게임 화면 위에 작은 창이 떠서, 일정 주기(기본 2.5초)로
 화면을 캡처해 글자를 인식(OCR)하고 자동으로 판단합니다.
 - 증강 후보 최대 3개: 스테이지·등급 기준 평균 대비 이득/손해 점수
-  (+몇 점 이득, -몇 점 손해), 가치(평균 대비 %), 가치 티어(구간 근거 없어 미확인),
+  (+몇 점 이득, -몇 점 손해), 가치(평균 대비 %), 가치 티어, 추정 계수는 (추정) 표시,
   메타 티어(tier_data.json, 없으면 미확인), 추천 표시
 - 화면에서 찾은 아이템: 가치 점수와 메타 티어
 
@@ -97,41 +97,12 @@ def _component_line(breakdown):
 
 
 def _discount_lines(breakdown):
-    """근거 있는 계산과 미확인 사유만 간단히 한 줄씩 적는다."""
+    """계산식을 간단히 한 줄씩 적는다. 추정 계수는 (추정)으로 남긴다."""
     lines = []
     for comp in breakdown:
-        for d in comp.get("discounts", []):
-            if d["kind"] == "condition":
-                lines.append(
-                    f"조건 확률: {_num(d['before'])} × "
-                    f"{d['conditional_probability'] * 100:g}% = "
-                    f"{_num(d['value'])}")
-        if comp.get("value") is None:
-            label = _short_component(comp)
-            if "상징 고점" in comp.get("label", ""):
-                lines.append("상징 고점·왕관 인원+1: 추가 가치 미확인")
-            elif comp.get("item_slot_cost"):
-                lines.append("아이템 칸 소모: 불이익 미확인")
-            elif "대기석 변환" in comp.get("label", ""):
-                lines.append(
-                    f"대기석 변환: {comp.get('transform_types', '?')}종 · "
-                    f"아이템 {comp.get('transform_item_count', 0)}개 · "
-                    "가치 미확인")
-            elif comp.get("scope") in ("single_champion",
-                                       "spatula_pan_holders"):
-                lines.append(
-                    f"범위 계수 미확인: 스탯 원점수 "
-                    f"{_num(comp.get('combat_points', 0))}점")
-                if comp.get("movement_restriction"):
-                    lines.append("이동 제약: 챔피언십 칸 고정 · 손실 확률 미확인")
-            elif "처치 골드" in comp.get("label", ""):
-                lines.append(
-                    f"처치 골드: {comp.get('takedowns_per_gold', '?'):g}회마다 "
-                    f"{comp.get('gold_per_trigger', '?'):g}골드 · 총액 미확인")
-            else:
-                reasons = comp.get("unconfirmed_reasons", [])
-                lines.append(f"{label}: 미확인" +
-                             (f" ({reasons[0]})" if reasons else ""))
+        for line in comp.get("short_notes", []):
+            if line not in lines:
+                lines.append(line)
     return lines
 
 def ocr_screen():
@@ -535,10 +506,9 @@ class App(tk.Tk):
             elif rec_value_next and line.strip():
                 tag = "rec"
                 rec_value_next = False
-            elif line.startswith(("조건 확률:", "상징 고점", "왕관",
-                                  "대기석 변환:", "범위 계수 미확인:",
-                                  "이동 제약:", "처치 골드:", "아이템 칸 소모:")) or \
-                    ": 미확인" in line:
+            elif "(추정)" in line or line.startswith(
+                    ("조건 확률:", "덱 적합 할인:", "지연 할인:",
+                     "턴 계산:", "한 명 적용:")):
                 tag = "calc"
             elif "점 이득" in line:
                 tag = "gain"
@@ -619,7 +589,7 @@ class App(tk.Tk):
             lines.append("")
             mark = "★추천 " if c["recommended"] else ""
             name = c["name"] or "이름 미확인"
-            meta = c["meta_tier"] or "미확인"
+            meta = c["meta_tier"] or "B(추정)"
             lines.append(
                 f"{mark}{name} ({TIER_LABEL.get(c.get('tier'), '?')})")
             if c["value"] is None:
@@ -632,9 +602,10 @@ class App(tk.Tk):
                     lines.append(_component_line(breakdown))
                     lines.extend(_discount_lines(breakdown))
                 continue
+            est = "(추정)" if c.get("estimated") else ""
             lines.append(
-                f"가치 {_num(c['value'])}점 · {c['diff_label']} · "
-                f"가치 {c['value_tier'] or '미확인'} · 메타 {meta}")
+                f"가치 {_num(c['value'])}점{est} · {c['diff_label']} · "
+                f"가치 {c['value_tier'] or 'B(추정)'} · 메타 {meta}")
             breakdown = c.get("breakdown", [])
             if breakdown:
                 lines.append(_component_line(breakdown))
@@ -644,7 +615,7 @@ class App(tk.Tk):
             for it in result["items"]:
                 lines.append(
                     f"{it['name']} · 가치 {_num(it['points'])}점 · "
-                    f"메타 {it['meta_tier'] or '미확인'}")
+                    f"메타 {it['meta_tier'] or 'B(추정)'}")
         body = "\n".join(lines)
         if body != self._last_text:  # 같은 화면이면 다시 그리지 않음
             self._last_text = body
@@ -665,7 +636,7 @@ class App(tk.Tk):
         else:
             r = scoring.score_combat(cfg, self.tier.get(), ad=value)
         self.show([f"가치 {_num(r['value'])}점 · {r['diff_label']} · "
-                   f"가치 {scoring.value_tier(cfg, r['ratio']) or '미확인'}"])
+                   f"가치 {scoring.value_tier(cfg, r['ratio']) or 'B(추정)'}"])
 
 
 if __name__ == "__main__":

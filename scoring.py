@@ -45,7 +45,7 @@ DEFAULT_CONFIG = {
     # 변환 풀 종류 수만 둔다. 일반 조합 8종, 뒤집개/프라이팬 2종,
     # 일반 완성 아이템은 8종에서 중복 허용 2개 조합 8x9/2=36종,
     # 뒤집개/프라이팬 상징은 각각 조합 아이템 8종과 결합해 8종이다.
-    # 원하는 종류 수·남은 라운드·변환 가치는 근거가 없어 미확인이다.
+    # 변환 가치는 종류 수 확률로 계산하고, 쓸 만한 종류 수는 (추정)이다.
     "item_transform_pools": {
         "standard_component": {"types": 8},
         "special_component": {"types": 2},
@@ -53,15 +53,42 @@ DEFAULT_CONFIG = {
         "spatula_emblem": {"types": 8},
         "pan_emblem": {"types": 8},
     },
+    # 남은 라운드: 순위별 탈락 중앙값 라운드(1~8위 37,37,34,33,30,28,27,26,
+    # 세트18 랭크 110,328판 실측)의 평균 31.5를 기대 종료 라운드로 쓴다.
+    # https://tftsense.gg/study-hall/how-long-is-a-tft-game/
+    "expected_last_round_index": 31.5,
+    # 배치 인원=레벨. 스테이지별 대표 인원과 캐리 비중은 (추정)이다.
+    # 한 명 적용 계수 = 캐리 환산 인원 / 팀 인원으로 통일한다.
+    "team_size_by_stage": {"2": 5, "3": 7, "4": 8},
+    "carry_unit_equivalent": 2.8,
+    # 조건 확률: 승리/패배/동전/명시 확률은 대칭·문구 근거, 나머지는 (추정).
+    "conditional_probability": {
+        "bench_full": 0.6, "bench_empty": 0.5, "streak": 0.5,
+        "win": 0.5, "loss": 0.5, "kill": 0.6, "death": 0.6,
+        "survive": 0.6, "no_item": 0.5, "holding": 0.7, "trait": 0.6,
+        "level": 0.8, "purchase": 0.7, "quest": 0.6, "threshold": 0.6,
+        "positioning": 0.6, "timing": 1.0, "other": 0.7,
+    },
+    # 상징 덱 적합 확률·안 맞는 상징 잔존 가치·선택 상징 적합도는 (추정).
+    "emblem_fit_probability": {"2": 0.6, "3": 0.5, "4": 0.4},
+    "emblem_unfit_residual": 0.2,
+    "emblem_choice_fit": 0.95,
+    # 대기석 변환: 종류 수는 확인, 쓸 만한 종류 수·유효 라운드·잔존 가치는 (추정).
+    "bench_transform": {"desired_types": 3, "effective_rounds": 3,
+                        "unfit_residual": 0.2},
+    # 처치 관여: 한 판 5~6회(사용자 실측 범위)의 중간값 5.5회.
+    "takedowns_per_combat": 5.5,
+    # 아래 비율은 근거를 찾기 어려워 (추정)으로 쓰고 팝업에 표시한다.
+    "movement_restriction_loss_rate": 0.10,
+    "spatula_upside_rate": 0.20,
+    "item_slot_cost_rate": 0.25,
+    "xp_condition_decay": 0.9,
+    # 가치 티어 구간: 평균 대비 비율 (영상 공식)
+    "value_tier_thresholds": {"S": 1.3, "A": 1.1, "B": 0.9, "C": 0.7},
     "auto_scan": True,
     "scan_interval_sec": 2.5,
     "scan_region": {"left": 0.08, "top": 0.12, "right": 0.98, "bottom": 0.92},
-    # 아래 계수는 근거가 없어 계산에 쓰지 않고 미확인으로 표시한다:
-    # 상징 가치·덱 적합 확률·잔존 가치, 원하는 상징/왕관 확률과
-    # 추가 가치, 한 명/보유자 스탯 범위 계수(0.7/0.35 등),
-    # 조건 충족 확률(명시 확률·동전 던지기 제외), 지연 할인,
-    # 대기석 변환 가치·라운드·잔존 가치, 처치 관여 예상·실현 계수,
-    # 가치 티어 구간.
+    # 추정 계수는 팝업에 (추정)으로 표시한다.
 }
 
 
@@ -152,12 +179,13 @@ def badge_diff_label(diff):
 
 def badge_text(cand):
     """카드 하단 배지 한 줄. 이름 없이 부호·가치 티어·메타만."""
+    meta = cand.get('meta_tier') or 'B(추정)'
     if cand.get("value") is None:
-        text = (f"메타 {cand.get('meta_tier') or '미확인'} · 가치 미확인")
+        text = (f"메타 {meta} · 가치 미확인")
     else:
         text = (f"{badge_diff_label(cand.get('diff'))} · "
-                f"가치 {cand.get('value_tier') or '미확인'} · "
-                f"메타 {cand.get('meta_tier') or '미확인'}")
+                f"가치 {cand.get('value_tier') or 'B(추정)'} · "
+                f"메타 {meta}")
     if cand.get("recommended"):
         text = "★추천 " + text
     # 어떤 경로로 들어와도 '점점' 중복은 표시하지 않는다.
@@ -190,9 +218,15 @@ def verdict(ratio):
 
 
 def value_tier(cfg, ratio):
-    """가치 티어 구간은 근거가 없어 미확인(None)이다."""
-    return None
-
+    """평균 대비 비율로 가치 티어를 나눈다 (S 130%·A 110%·B 90%·C 70%)."""
+    if ratio is None:
+        return None
+    th = (cfg or {}).get("value_tier_thresholds",
+                         DEFAULT_CONFIG["value_tier_thresholds"])
+    for tier in ("S", "A", "B", "C"):
+        if ratio >= th[tier]:
+            return tier
+    return "D"
 
 def score_money(cfg, stage, tier, gold=0, xp=0, rerolls=0):
     value = gold + xp * cfg["xp_gold_each"] + rerolls * cfg["reroll_gold_each"]
@@ -365,38 +399,48 @@ _CONDITION_KINDS = (
 )
 
 
-def condition_probability(cfg, clause):
-    """근거 있는 조건 확률만 돌려준다.
+def condition_kind(clause):
+    """조건 종류를 찾는다. 명시 확률·동전은 'explicit'/'coin'."""
+    clause = clause or ""
+    if re.search(r"\d+(?:\.\d+)?\s*%\s*확률로", clause):
+        return "explicit"
+    if "동전을 던져" in clause or "동전 던지기" in clause:
+        return "coin"
+    for kind, words in _CONDITION_KINDS:
+        if any(w in clause for w in words):
+            return kind
+    timing_clause = re.sub(r"전투\s*\d+\s*회\s*후|\d+\s*(?:턴|라운드)\s*후",
+                           "", clause)
+    if any(w in timing_clause for w in _TIMING_WORDS):
+        return "timing"
+    if any(w in clause for w in ("다면", "경우", "하면", "되면", "없으면",
+                                 "있으면", "일 때", "될 때", "때마다")):
+        return "other"
+    return None
 
-    효과 문구에 명시된 확률과 동전 던지기(앞/뒤 2가지 중 1가지)만
-    계산한다. 승리·대기석 가득 같은 조건의 충족 확률은 근거가 없어
-    None이며, 호출 쪽에서 미확인으로 표시한다.
-    """
+
+def condition_probability(cfg, clause):
+    """조건 충족 확률. 명시 확률·동전·승패는 근거, 나머지는 (추정) 표."""
     clause = clause or ""
     m = re.search(r"(\d+(?:\.\d+)?)\s*%\s*확률로", clause)
     if m:
         return min(1.0, float(m.group(1)) / 100)
-    if "동전을 던져" in clause or "동전 던지기" in clause:
+    kind = condition_kind(clause)
+    if kind is None:
+        return None
+    if kind == "coin":
         return 0.5
-    return None
+    table = (cfg or {}).get("conditional_probability",
+                            DEFAULT_CONFIG["conditional_probability"])
+    return table.get(kind, table.get("other", 0.7))
 
+
+# 근거가 있어 (추정) 표시가 필요 없는 조건 종류
+_CONFIRMED_CONDITIONS = ("explicit", "coin", "win", "loss", "timing")
 
 def has_unconfirmed_condition(clause):
-    """확률 근거 없이 조건이 붙었는지 본다."""
-    clause = clause or ""
-    if condition_probability(None, clause) is not None:
-        return False
-    # 지연 표기는 지연 쪽에서 미확인으로 표시한다.
-    timing_clause = re.sub(r"전투\s*\d+\s*회\s*후|\d+\s*(?:턴|라운드)\s*후",
-                           "", clause)
-    if any(w in timing_clause for w in _TIMING_WORDS):
-        return True
-    for kind, words in _CONDITION_KINDS:
-        if any(w in clause for w in words):
-            return True
-    return any(w in clause for w in ("다면", "경우", "하면", "되면", "없으면",
-                                     "있으면", "일 때", "될 때", "때마다"))
-
+    """조건이 붙었는지 본다 (이름은 옛 호출 호환용)."""
+    return condition_kind(clause) is not None
 
 def mark_unconfirmed(comp, reason):
     """근거 없는 계수가 필요한 구성요소를 미확인으로 표시한다.
@@ -418,6 +462,26 @@ def mark_unconfirmed(comp, reason):
     if "미확인" not in comp.get("label", ""):
         comp["label"] = f"{comp.get('label', '')} · 미확인"
     return comp
+
+def mark_estimated(comp, reason):
+    """추정 계수를 쓴 구성요소에 (추정) 표시를 남긴다."""
+    comp = dict(comp)
+    comp["estimated"] = True
+    reasons = list(comp.get("estimated_reasons", []))
+    if reason not in reasons:
+        reasons.append(reason)
+    comp["estimated_reasons"] = reasons
+    return comp
+
+
+def _short(comp, line):
+    comp = dict(comp)
+    notes = list(comp.get("short_notes", []))
+    if line not in notes:
+        notes.append(line)
+    comp["short_notes"] = notes
+    return comp
+
 
 def _record_discount(comp, kind, before, value, factor, note, **extra):
     """할인 한 단계를 누적 기록한다.
@@ -441,54 +505,78 @@ def _record_discount(comp, kind, before, value, factor, note, **extra):
 
 
 def apply_condition_discount(comp, clause, cfg):
-    """명시 확률·동전 던지기만 기대값으로 계산하고, 나머지는 미확인."""
+    """조건부 효과는 충족 확률을 곱한 기대값으로 계산한다."""
     if comp.get("value") is None:
         return comp
+    kind = condition_kind(clause)
     p = condition_probability(cfg, clause)
-    if p is None:
-        if has_unconfirmed_condition(clause):
-            return mark_unconfirmed(
-                comp, "조건 충족 확률의 근거가 없음")
-        return comp
-    if p >= 1:
+    if p is None or p >= 1:
         return comp
     before = comp["value"]
     value = _round1(before * p)
+    estimated = kind not in _CONFIRMED_CONDITIONS
     note = f"조건 확률: {before:g}점 x {p * 100:g}% = {value:g}점."
     comp = _record_discount(comp, "condition", before, value, p, note,
                             conditional_probability=p)
     comp["conditional_probability"] = p
     comp["label"] = f"{comp['label']} · 조건 확률 {p * 100:g}%"
+    if estimated:
+        comp = mark_estimated(comp, "조건 충족 확률")
+    comp = _short(comp, f"조건 확률: {before:g} × {p * 100:g}% = {value:g}"
+                  + (" (추정)" if estimated else ""))
     return comp
 
 def emblem_deck_fit_factor(cfg, stage, choice=False):
-    """덱 적합 확률·잔존 가치는 근거가 없어 미확인이다."""
-    return None, None, None
+    """상징 덱 적합 계수 = 적합 확률 + (1-적합 확률) x 잔존 가치 (추정)."""
+    cfg = cfg or DEFAULT_CONFIG
+    if choice:
+        fit = cfg.get("emblem_choice_fit", 0.95)
+    else:
+        fit = cfg.get("emblem_fit_probability", {}).get(str(stage), 0.5)
+    residual = cfg.get("emblem_unfit_residual", 0.2)
+    factor = fit + (1 - fit) * residual
+    return round(factor, 3), fit, residual
 
 def apply_emblem_deck_fit(comp, cfg, stage, choice=False):
-    """상징 가치와 덱 적합 확률은 근거가 없어 미확인으로 표시한다."""
-    return mark_unconfirmed(
-        comp, "상징 가치와 덱에 맞을 확률의 근거가 없음")
+    """상징 가치는 완성 아이템 가치에 덱 적합 계수를 곱한다 (추정)."""
+    cfg = cfg or DEFAULT_CONFIG
+    stage_base = cfg["stage_base"][str(stage)]
+    m = re.search(r"(\d+)\s*개", comp.get("label", ""))
+    n = int(m.group(1)) if m else 1
+    gross = _round1(n * cfg["item_points"]["completed"] * stage_base)
+    factor, fit, residual = emblem_deck_fit_factor(cfg, stage, choice)
+    value = _round1(gross * factor)
+    comp = dict(comp)
+    comp["gross_value"] = gross
+    comp["value"] = value
+    comp["emblem_fit_probability"] = fit
+    comp["note"] = (f"상징 {n}개 완성 아이템 가치 {gross:g}점에 덱 적합 "
+                    f"계수 {factor:g}를 곱함 (추정)")
+    comp = mark_estimated(comp, "상징 덱 적합 확률")
+    comp = _short(comp, f"덱 적합 할인: {gross:g} × {factor:g} = {value:g} (추정)")
+    return comp
 
-def spatula_upside_component(word="뒤집개", count=1):
-    """원하는 상징·왕관 추가 가치는 확률·가치 근거가 없어 미확인이다.
+def spatula_upside_component(word="뒤집개", count=1, cfg=None, stage=4):
+    """원하는 상징 고점·왕관 인원+1 추가 가치 (추정 비율).
 
-    뒤집개/프라이팬 기본 가치는 아이템 점수 공식으로 따로 계산한다.
-    원하는 상징을 만들면 특성 단계를 완성할 수 있고, 다른 뒤집개나
-    프라이팬이 있으면 전략가의 왕관/망토/방패로 인원을 한 명 더
-    추가할 수 있지만, 그 확률과 추가 점수는 근거가 없어 더하지 않는다.
+    뒤집개/프라이팬 기본 가치는 따로 계산한다. 원하는 상징을 만들거나
+    다른 뒤집개/프라이팬으로 전략가의 왕관을 만들어 인원을 한 명 더
+    추가하는 경우의 추가분만 기본 가치의 일정 비율로 더한다.
     """
-    return mark_unconfirmed(
-        {"label": f"{word} 상징 고점·왕관 추가",
-         "value": None,
-         "note": "원하는 상징을 만들 경우와, 다른 뒤집개/프라이팬으로 "
-                 "전략가의 왕관을 만들어 인원을 한 명 더 추가하는 "
-                 "경우의 추가 가치는 확률·점수 근거가 없음"},
-        "상징 고점·왕관 추가 가치와 확률의 근거가 없음")
+    cfg = cfg or DEFAULT_CONFIG
+    base = count * cfg["item_points"]["spatula"] * cfg["stage_base"][str(stage)]
+    rate = cfg.get("spatula_upside_rate", 0.2)
+    value = _round1(base * rate)
+    comp = {"label": f"{word} 상징 고점·왕관 추가", "value": value,
+            "note": f"상징 고점·왕관 인원+1 추가 {base:g} × {rate:g} (추정)"}
+    comp = mark_estimated(comp, "상징 고점·왕관 추가 비율")
+    comp = _short(comp, f"상징 고점·왕관 추가: {base:g} × {rate:g} = {value:g} (추정)")
+    return comp
 
 def bench_transform_rounds(cfg, stage, round_num=None):
-    """남은 변환 라운드 수는 근거가 없어 미확인이다."""
-    return None
+    """대기석 변환이 실제로 쓸모 있는 유효 라운드 수 (추정)."""
+    return (cfg or DEFAULT_CONFIG).get("bench_transform", {}).get(
+        "effective_rounds", 3)
 
 def item_transform_probability(cfg, pool="standard_component",
                                item_count=1, rounds=1, desired_types=1):
@@ -517,30 +605,59 @@ def item_transform_probability(cfg, pool="standard_component",
 
 def bench_item_transform_factor(cfg, stage, item_count=1, round_num=None,
                                 pool="standard_component"):
-    """변환 가치·원하는 종류·라운드 근거가 없어 미확인이다."""
-    return None, None, None, {"pool": pool, "item_count": item_count}
+    """대기석 변환 기대 계수.
+
+    종류 수 확률로 쓸 만한 종류를 얻을 확률 상승분을 구한다.
+    쓸 만한 종류 수·유효 라운드·잔존 가치는 (추정)이다.
+    """
+    cfg = cfg or DEFAULT_CONFIG
+    bt = cfg.get("bench_transform", {})
+    rounds = bench_transform_rounds(cfg, stage, round_num)
+    types = cfg.get("item_transform_pools", {}).get(pool, {}).get("types", 8)
+    desired = 1 if pool == "special_component" else bt.get("desired_types", 3)
+    desired = min(types, desired)
+    p_initial = desired / types
+    p_eventual = 1 - (1 - p_initial) ** rounds
+    residual = bt.get("unfit_residual", 0.2)
+    factor = (p_eventual - p_initial) * (1 - residual)
+    info = {"pool": pool, "types": types, "desired_types": desired,
+            "rounds": rounds, "probability_initial": round(p_initial, 4),
+            "probability_eventual": round(p_eventual, 4)}
+    return round(factor, 4), p_eventual, residual, info
 
 def apply_bench_item_transform_risk(comp, cfg, stage, item_count=1,
                                     round_num=None,
                                     pool="standard_component"):
-    """대기석 변환 가치는 근거가 없어 미확인으로 표시한다.
+    """대기석 변환 가치를 확률 상승분으로 계산한다.
 
-    종류 수(일반 8종/뒤집개·프라이팬 2종)와 확인되는 아이템 개수는
-    사실이지만, 원하는 종류 수·남은 변환 라운드·변환 가치는 모른다.
+    일반 조합 8종과 뒤집개/프라이팬 2종은 서로 섞이지 않는다.
+    변환은 아이템을 새로 주는 게 아니라 원하는 종류를 뽑을 확률을
+    올리는 선택권이라, 확률 상승분만큼만 가치로 센다.
     """
-    pools = cfg.get("item_transform_pools",
-                    DEFAULT_CONFIG["item_transform_pools"])
-    types = pools.get(pool, {}).get("types")
+    cfg = cfg or DEFAULT_CONFIG
+    item_count = max(1, int(item_count or 1))
+    factor, p_eventual, residual, info = bench_item_transform_factor(
+        cfg, stage, item_count, round_num, pool)
+    unit_points = (cfg["item_points"]["spatula"]
+                   if pool == "special_component"
+                   else cfg["item_points"]["component"])
+    unit_value = unit_points * cfg["stage_base"][str(stage)]
+    value = _round1(item_count * unit_value * factor)
     pool_label = ("뒤집개/프라이팬 2종" if pool == "special_component"
-                  else f"일반 조합 {types}종")
+                  else f"일반 조합 {info['types']}종")
     comp = dict(comp)
+    comp["value"] = value
     comp["transform_pool"] = pool
-    comp["transform_types"] = types
+    comp["transform_types"] = info["types"]
     comp["transform_item_count"] = item_count
-    comp["note"] = (f"{pool_label} 안에서만 변환되며 서로 바뀌지 않는다. "
-                    f"확인되는 아이템 {item_count}개. 원하는 종류 수·"
-                    "남은 변환 라운드·변환 가치는 근거가 없음")
-    return mark_unconfirmed(comp, "대기석 변환 가치의 근거가 없음")
+    comp["transform_probability"] = info["probability_eventual"]
+    comp["note"] = (f"{pool_label} 안에서만 변환. 아이템 {item_count}개 x "
+                    f"{unit_value:g}점 x 확률 상승 계수 {factor:g} (추정)")
+    comp = mark_estimated(comp, "대기석 변환 쓸 만한 종류 수·유효 라운드")
+    comp = _short(comp, f"대기석 변환: {info['types']}종 중 쓸 만한 "
+                  f"{info['desired_types']}종, {info['rounds']}라운드 확률 "
+                  f"{info['probability_eventual'] * 100:.0f}% (추정)")
+    return comp
 
 def detect_round(text):
     """화면 글자에서 '2-1' 같은 표기를 찾아 (스테이지, 라운드)를 돌려준다."""
@@ -548,9 +665,41 @@ def detect_round(text):
     return (int(m.group(1)), int(m.group(2))) if m else (None, None)
 
 
+def _round_index(stage, round_num):
+    """2-1을 5로 세는 누적 라운드 번호."""
+    if not stage:
+        return 5
+    return 4 + (stage - 2) * 7 + (round_num or 1)
+
+
+def remaining_player_combats(cfg, stage, round_num=None, delay_turns=0):
+    """기대 종료 라운드까지 남은 플레이어 전투 수.
+
+    스테이지마다 플레이어 전투는 x-1·2·3·5·6 다섯 판이고
+    x-4는 공동 선택, x-7은 PvE다. 기대 종료는 순위별 탈락
+    중앙값 라운드의 평균 31.5다.
+    """
+    cfg = cfg or DEFAULT_CONFIG
+    last = cfg.get("expected_last_round_index", 31.5)
+    start = _round_index(stage, round_num) + delay_turns
+    count = 0.0
+    idx = start
+    while idx <= last:
+        # 누적 번호 -> 스테이지 내 라운드 (2-1=5 기준)
+        r = (idx - 5) % 7 + 1
+        if r in (1, 2, 3, 5, 6):
+            count += 1
+        idx += 1
+    if last % 1:
+        r = (int(last) - 5) % 7 + 1
+        if r in (1, 2, 3, 5, 6):
+            count += last % 1
+    return count
+
+
 def effective_remaining_turns(cfg, stage, round_num=None):
-    """남은 기회 턴 수는 근거가 없어 미확인이다."""
-    return None
+    """남은 플레이어 전투 수 (기대 종료 라운드 기준)."""
+    return remaining_player_combats(cfg, stage, round_num)
 
 def parse_delay_turns(clause):
     """'전투 3회 후'·'3턴 후'·'3라운드 후'에서 지연 턴 수를 읽는다."""
@@ -569,14 +718,27 @@ def _arrival_label(stage, round_num, delay_turns):
 
 
 def apply_delay_discount(comp, delay_turns, cfg, stage=None, round_num=None):
-    """지연 턴 수는 사실이지만 늦게 받는 가치 할인율은 근거가 없어 미확인."""
-    if not delay_turns:
+    """지연 보상은 남은 전투 비율만큼 할인한다.
+
+    늦게 받을수록 쓸 수 있는 남은 전투가 줄어드는 만큼만 깎는다.
+    """
+    if not delay_turns or comp.get("value") is None:
         return comp
+    now = remaining_player_combats(cfg, stage, round_num)
+    after = remaining_player_combats(cfg, stage, round_num, delay_turns)
+    factor = after / now if now else 0
+    before = comp["value"]
+    value = _round1(before * factor)
     comp = dict(comp)
     comp["delay_turns"] = delay_turns
     comp["arrival"] = _arrival_label(stage, round_num, delay_turns)
-    return mark_unconfirmed(
-        comp, f"{delay_turns}턴 늦게 받는 가치 할인율의 근거가 없음")
+    comp = _record_discount(
+        comp, "delay", before, value, factor,
+        f"지연 할인: 남은 전투 {now:g}판 중 {after:g}판만 사용 "
+        f"({factor:.2f}배).",
+        delay_turns=delay_turns)
+    comp = _short(comp, f"지연 할인: {before:g} × {factor:.2f} = {value:g}")
+    return comp
 
 def _maybe_delay(comp, clause, cfg, stage, round_num):
     if comp.get("value") == 0:
@@ -586,18 +748,29 @@ def _maybe_delay(comp, clause, cfg, stage, round_num):
 
 
 def turn_based_conditional_xp(cfg, stage, round_num, xp, clause):
-    """조건부 반복 경험치는 충족 확률·남은 턴 근거가 없어 미확인이다.
+    """조건부 반복 경험치를 남은 전투 기대 충족 횟수로 계산한다.
 
-    경험치 1당 1골드라는 환산만 근거가 있고, 몇 턴 채울지는 모른다.
+    충족 확률과 턴마다 줄어드는 비율은 (추정)이다.
     """
+    cfg = cfg or DEFAULT_CONFIG
     bench = "가득" in (clause or "")
     label = (f"대기석 가득 시 경험치 {xp:g}/턴" if bench
              else f"조건 충족 시 경험치 {xp:g}/턴")
-    return mark_unconfirmed(
-        {"label": label, "value": None, "per_turn_xp": xp,
-         "note": f"턴마다 경험치 {xp:g}는 사실이지만 충족 확률과 "
-                 "남은 턴 수의 근거가 없음"},
-        "조건 충족 확률과 남은 턴 수의 근거가 없음")
+    kind = condition_kind(clause) or "other"
+    p = condition_probability(cfg, clause)
+    if p is None:
+        p = cfg.get("conditional_probability", {}).get("other", 0.7)
+    turns = int(remaining_player_combats(cfg, stage, round_num))
+    decay = cfg.get("xp_condition_decay", 0.9)
+    fills = sum(p * decay ** i for i in range(max(0, turns)))
+    value = _round1(xp * fills * cfg["xp_gold_each"])
+    comp = {"label": label, "value": value, "per_turn_xp": xp,
+            "expected_fills": round(fills, 1),
+            "note": f"남은 전투 {turns}판, 예상 충족 {fills:.1f}회 x "
+                    f"경험치 {xp:g} (추정)"}
+    comp = mark_estimated(comp, "조건 충족 확률·감쇠")
+    comp = _short(comp, f"턴 계산: 남은 {turns}판 · 예상 충족 {fills:.1f}회 (추정)")
+    return comp
 
 def _clauses(t):
     return [c.strip() for c in re.split(r"[.。\n]", t) if c.strip()]
@@ -667,49 +840,60 @@ def _stat_component(text, cfg, stage, tier, round_num):
                 "combat_points": points, "scope": scope,
                 "note": f"팀 전체 스탯 {points:g}점."}
     else:
-        # 한 명/보유자 적용은 이 몸 등장(0.7)과 U.R.F(0.35)처럼
-        # 서로 다른 계수를 쓸 근거가 없다. 둘 다 같은 기준으로
-        # 범위 계수 미확인으로 표시하고 추정 계수를 곱하지 않는다.
-        comp = mark_unconfirmed(
-            {"label": label, "value": None, "gross_value": points,
-             "combat_points": points, "scope": scope,
-             "note": f"스탯 원점수 {points:g}점이지만 적용 범위가 "
-                     "한 명/보유자로 제한돼 팀 전체 가치로 바꾸는 "
-                     "계수의 근거가 없음"},
-            "한 명/보유자 적용 범위 계수의 근거가 없음")
+        # 한 명/보유자 적용은 이 몸 등장과 U.R.F 모두 같은 계수를 쓴다.
+        # 계수 = 캐리 환산 인원(추정) / 스테이지 대표 팀 인원.
+        team_size = cfg.get("team_size_by_stage", {}).get(str(stage), 8)
+        factor = cfg.get("carry_unit_equivalent", 2.8) / team_size
+        value = _round1(points * factor)
+        comp = {"label": label, "value": value, "gross_value": points,
+                "combat_points": points, "scope": scope,
+                "scope_factor": round(factor, 3),
+                "note": f"스탯 원점수 {points:g}점 x 한 명 적용 계수 "
+                        f"{factor:.2f} (추정)"}
+        comp = mark_estimated(comp, "한 명 적용 계수")
+        comp = _short(comp, f"한 명 적용: {points:g} × {factor:.2f} = {value:g} (추정)")
         if "챔피언십 칸" in (text or "") or "우측 하단" in (text or ""):
-            # 이 몸 등장: 챔피언십 칸 챔피언은 위치를 움직이지 못하는
-            # 이동 제약도 생긴다. 제약의 점수 환산 근거가 없어
-            # 별도 미확인 감점 요소로 남긴다.
+            # 이 몸 등장: 챔피언십 칸 챔피언은 위치를 움직이지 못한다.
+            # 이동 제약 손해는 스탯 가치의 일정 비율로 뺀다 (추정).
+            rate = cfg.get("movement_restriction_loss_rate", 0.10)
+            penalty = _round1(value * rate)
             comp["movement_restriction"] = True
-            # 이동 제약이 실제로 손해가 될 확률도 근거가 없어
-            # 추정 확률을 곱하지 않고 미확인으로 반영한다.
-            comp["movement_restriction_probability"] = None
-            comp = mark_unconfirmed(
-                comp, "챔피언십 칸 이동 제약(위치를 움직이지 못함)이 "
-                      "손해가 될 확률과 점수 환산 근거가 없음")
+            comp["movement_restriction_probability"] = rate
+            comp["movement_penalty"] = penalty
+            comp["value"] = _round1(value - penalty)
+            comp["note"] += (f" 챔피언십 칸 이동 제약으로 {penalty:g}점 "
+                             f"차감 (추정)")
+            comp = mark_estimated(comp, "이동 제약 손실 비율")
+            comp = _short(comp, f"이동 제약: -{penalty:g} (추정)")
     clause = next((c for c in _clauses(text) if _stat_kwargs(c)), text)
     clause = re.sub(r"처치\s*관여\s*\d+(?:\.\d+)?\s*회마다.*$", "", clause)
     comp = apply_condition_discount(comp, clause, cfg)
     return _maybe_delay(comp, clause, cfg, stage, round_num)
 
 def _repeat_takedown_gold_component(text, cfg, stage, round_num):
-    """처치 관여 반복 골드는 남은 전투·판당 관여 근거가 없어 미확인.
+    """처치 관여 반복 골드를 남은 전투 수로 계산한다.
 
-    '처치 관여 N회마다 M골드'라는 지급 규칙만 사실이다. 남은 전투 수,
-    판당 관여 횟수, 실현 비율은 근거가 없어 추정으로 곱하지 않는다.
+    남은 전투는 기대 종료 라운드 기준, 판당 관여는 한 판 5~6회의
+    중간값 5.5회를 쓴다 (추정).
     """
     m = re.search(r"처치\s*관여\s*(\d+(?:\.\d+)?)\s*회마다\s*"
                   r"(\d+(?:\.\d+)?)\s*골드", text or "")
     if not m:
         return None
     per, gold = float(m.group(1)), float(m.group(2))
-    return mark_unconfirmed(
-        {"label": "처치 골드", "value": None,
-         "takedowns_per_gold": per, "gold_per_trigger": gold,
-         "note": f"처치 관여 {per:g}회마다 {gold:g}골드라는 규칙만 "
-                 "확인되고 남은 전투 수·판당 관여 횟수는 근거가 없음"},
-        "남은 전투 수와 판당 처치 관여 횟수의 근거가 없음")
+    combats = remaining_player_combats(cfg, stage, round_num)
+    per_combat = cfg.get("takedowns_per_combat", 5.5)
+    takedowns = combats * per_combat
+    value = _round1(takedowns / per * gold)
+    comp = {"label": "처치 골드", "value": value,
+            "takedowns_per_gold": per, "gold_per_trigger": gold,
+            "expected_takedowns": round(takedowns, 1),
+            "note": f"남은 전투 {combats:g}판 x 판당 관여 {per_combat:g}회 "
+                    f"= {takedowns:.0f}회, {per:g}회마다 {gold:g}골드 (추정)"}
+    comp = mark_estimated(comp, "판당 처치 관여 횟수")
+    comp = _short(comp, f"처치 골드: 남은 {combats:g}판 × {per_combat:g}회 "
+                  f"÷ {per:g} = {value:g} (추정)")
+    return comp
 
 def parse_components(text, cfg, stage, tier, round_num=None):
     """설명 전체를 골드 환산 구성요소 목록으로 쪼갠다.
@@ -723,21 +907,21 @@ def parse_components(text, cfg, stage, tier, round_num=None):
     comps = []
     stage_base = cfg["stage_base"][str(stage)]
 
-    # 무작위/추가 증강 획득: 실제로 뽑히는 증강을 모르므로 미확인
+    # 무작위/추가 증강 획득: 해당 등급 평균값으로 계산
     for word, gtier in (("프리즘", "prismatic"), ("골드", "gold"),
                         ("실버", "silver")):
         if re.search(word + r"\s*증강[^.]{0,12}(얻|획득|받)", t):
             clause = next((c for c in _clauses(t)
                            if word + " 증강" in c.replace("  ", " ")), t)
+            avg_value = stage_base * cfg["tier_value"][gtier]
             comps.append(_maybe_delay(apply_condition_discount(
-                mark_unconfirmed(
-                    {"label": f"무작위 {word} 증강 획득", "value": None,
-                     "note": "실제로 뽑히는 증강을 알 수 없음"},
-                    "무작위 증강의 실제 가치를 알 수 없음"),
+                {"label": f"무작위 {word} 증강 획득", "value": avg_value,
+                 "note": f"무작위 {word} 증강은 {word} 평균값 "
+                         f"{avg_value:g}점으로 계산"},
                 clause, cfg), clause, cfg, stage, round_num))
             break
 
-    # 상징(엠블럼): 가치와 덱 적합 확률 근거가 없어 미확인이다.
+    # 상징(엠블럼): 완성 아이템 가치에 덱 적합 계수(추정)를 곱한다.
     m = re.search(r"상징\s*(\d+)\s*개", t)
     if m:
         n = int(m.group(1))
@@ -864,21 +1048,22 @@ def parse_components(text, cfg, stage, tier, round_num=None):
         comps.append(_maybe_delay(apply_condition_discount(
             comp, clause, cfg), clause, cfg, stage, round_num))
         if key == "spatula":
-            # 원하는 상징 고점과 왕관 인원+1은 추가 가치·확률 근거가
-            # 없어 기본 가치에 더하지 않고 미확인으로 따로 표시한다.
-            comps.append(spatula_upside_component(word, n))
+            # 원하는 상징 고점과 왕관 인원+1 추가분 (추정 비율)
+            comps.append(spatula_upside_component(word, n, cfg, stage))
             # 상징/왕관 아이템은 챔피언 아이템 칸을 하나 소모한다.
-            # 그 칸에 다른 완성 아이템을 넣지 못하는 불이익도
-            # 점수 환산 근거가 없어 미확인으로 반영한다.
-            comps.append(mark_unconfirmed(
-                {"label": f"{word} 아이템 칸 소모", "value": None,
-                 "item_slot_cost": True,
-                 "note": "상징/왕관 아이템이 챔피언 아이템 칸을 "
-                         "하나 소모하는 불이익의 점수 환산 근거가 없음"},
-                "아이템 칸 하나를 소모하는 불이익의 점수 환산 근거가 없음"))
+            # 불이익은 완성 아이템 가치의 일정 비율로 뺀다 (추정).
+            slot_value = _round1(
+                n * cfg["item_points"]["completed"] * stage_base
+                * cfg.get("item_slot_cost_rate", 0.25))
+            slot_comp = {"label": f"{word} 아이템 칸 소모",
+                         "value": -slot_value, "item_slot_cost": True,
+                         "note": "아이템 칸 하나 소모 불이익 (추정)"}
+            slot_comp = mark_estimated(slot_comp, "아이템 칸 소모 비율")
+            slot_comp = _short(
+                slot_comp, f"아이템 칸 소모: -{slot_value:g} (추정)")
+            comps.append(slot_comp)
 
-    # 판도라식 대기석 변환: 변환 가치·원하는 종류·라운드 근거가 없어
-    # 미확인이다. 종류 수와 확인되는 아이템 개수만 사실로 남긴다.
+    # 판도라식 대기석 변환: 종류 수 확률로 계산한다 (추정 포함).
     if re.search(r"대기석(?:의|에\s*있는)?[^.]{0,24}아이템[^.]{0,24}"
                  r"(?:무작위|랜덤)[^.]{0,24}(?:변|바뀌)", t):
         pool = ("special_component"
@@ -987,16 +1172,17 @@ def parse_offer(text, cfg=None, stage=2, tier="silver", round_num=None):
 
 
 def score_composite(cfg, stage, tier, components):
-    """확인된 구성요소만 합치고, 미확인이 있으면 전체 가치는 미확인."""
-    confirmed = _round1(sum(c["value"] for c in components
-                            if c.get("value") is not None))
+    """구성요소를 모두 합친다. 추정 계수를 쓴 항목은 estimated로 남긴다."""
+    total = _round1(sum(c["value"] for c in components
+                        if c.get("value") is not None))
     unconfirmed = [c for c in components if c.get("value") is None]
     avg = averages(cfg, stage, tier)["money_gold"]
     if unconfirmed:
-        r = _result("composite", None, avg, confirmed_value=confirmed,
+        r = _result("composite", None, avg, confirmed_value=total,
                     unconfirmed_count=len(unconfirmed))
     else:
-        r = _result("composite", confirmed, avg)
+        r = _result("composite", total, avg)
+    r["estimated"] = any(c.get("estimated") for c in components)
     r["breakdown"] = components
     r["notes"] = [c["note"] for c in components if c.get("note")]
     return r
@@ -1172,6 +1358,7 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             "value": r["value"], "avg": r["avg"], "diff": r["diff"],
             "confirmed_value": r.get("confirmed_value"),
             "unconfirmed_count": r.get("unconfirmed_count", 0),
+            "estimated": r.get("estimated", False),
             "diff_label": r["diff_label"], "ratio": r["ratio"],
             "value_tier": value_tier(cfg, r["ratio"]),
             "verdict": verdict(r["ratio"]),
@@ -1212,6 +1399,7 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
                     "value": r["value"], "avg": r["avg"], "diff": r["diff"],
             "confirmed_value": r.get("confirmed_value"),
             "unconfirmed_count": r.get("unconfirmed_count", 0),
+            "estimated": r.get("estimated", False),
                     "diff_label": r["diff_label"], "ratio": r["ratio"],
                     "value_tier": value_tier(cfg, r["ratio"]),
                     "verdict": verdict(r["ratio"]),
