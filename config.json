@@ -1,0 +1,10 @@
+{
+  "patch": "19.2",
+  "tier_value": {"silver": 2, "gold": 3, "prismatic": 5},
+  "stage_base": {"2": 5, "3": 7, "4": 10},
+  "combat_avg": {"silver": 12, "gold": 18, "prismatic": 30},
+  "auto_scan": true,
+  "scan_interval_sec": 2.5,
+  "scan_region": {"left": 0.08, "top": 0.12, "right": 0.98, "bottom": 0.92},
+  "value_tier_thresholds": {"S": 1.3, "A": 1.1, "B": 0.9, "C": 0.7}
+}
