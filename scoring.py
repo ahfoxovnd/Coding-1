@@ -31,6 +31,15 @@ DEFAULT_CONFIG = {
     # ---- 복합/조건부 효과 환산 (골드 환산, patch_data.json에서 수정 가능) ----
     # 상징은 완성템 환산(아이템 2점 x 스테이지 기준값)에 특성 프리미엄을 더한 추정
     "emblem_gold": 15,
+    # 무작위 상징은 지금 덱(또는 가려는 덱)에 맞는 특성이 나와야 제값을 한다.
+    # 스테이지가 오를수록 덱이 굳어 방향을 바꾸기 어려우므로 적합 확률을 낮춘다.
+    # 안 맞는 상징도 방향 전환·대기 등 잔존 가치가 있어 0으로 치지 않는다.
+    # 기대 계수 = 적합 확률 + (1-적합 확률) x 잔존 가치 비율.
+    # 예: 2스테이지 0.6 + 0.4x0.2 = 0.68배. 전부 추정치다.
+    "emblem_deck_fit_probability": {"2": 0.6, "3": 0.5, "4": 0.4},
+    "emblem_unfit_value_factor": 0.2,
+    # 상징을 직접 고를 수 있으면 덱에 맞는 것을 고르므로 할인이 거의 없다.
+    "emblem_choice_fit_probability": 0.95,
     # 지연 보상(예: 전투 3회 후 상징)은 도착까지의 턴 수만큼 복리로 할인한다.
     # 3턴 지연이면 (1-0.05)^3 = 0.857배. 즉시 받는 보상과 같은 값으로 치지 않는다.
     "delayed_discount_per_turn": 0.05,
@@ -301,6 +310,27 @@ def condition_probability(cfg, clause):
     return None
 
 
+def _record_discount(comp, kind, before, value, factor, note, **extra):
+    """할인 한 단계를 누적 기록한다.
+
+    덱 적합·조건·지연 할인이 겹쳐도 gross_value는 맨 처음 가치,
+    discount_value는 전체 할인분으로 유지하고, 단계별 내역은
+    discounts 목록에 남겨 오버레이가 한 줄씩 보여줄 수 있게 한다.
+    """
+    comp = dict(comp)
+    gross = comp.get("gross_value", before)
+    comp["value"] = value
+    comp["gross_value"] = gross
+    comp["discount_value"] = round(value - gross, 1)
+    entry = {"kind": kind, "before": before, "value": value,
+             "factor": round(factor, 3),
+             "discount_value": round(value - before, 1)}
+    entry.update(extra)
+    comp["discounts"] = list(comp.get("discounts", [])) + [entry]
+    comp["note"] = f"{comp['note']} {note}" if comp.get("note") else note
+    return comp
+
+
 def apply_condition_discount(comp, clause, cfg):
     """조건부 구성요소에 조건 할인(예상 충족 확률)을 적용한다.
 
@@ -310,18 +340,54 @@ def apply_condition_discount(comp, clause, cfg):
     p = condition_probability(cfg, clause)
     if p is None or p >= 1:
         return comp
-    gross = comp["value"]
-    value = round(gross * p, 1)
-    comp = dict(comp)
-    comp["value"] = value
-    comp["gross_value"] = gross
-    comp["conditional_probability"] = p
-    comp["discount_value"] = round(value - gross, 1)
-    comp["label"] = f"{comp['label']} · 조건 할인 {p * 100:.0f}%"
-    note = f"조건 할인: 원래 {gross:g}점 x 예상 충족 확률 {p * 100:.0f}% " \
-           f"= {value:g}점 ({comp['discount_value']:g}점). " \
+    before = comp["value"]
+    value = round(before * p, 1)
+    note = f"조건 할인: {before:g}점 x 예상 충족 확률 {p * 100:.0f}% " \
+           f"= {value:g}점 ({round(value - before, 1):g}점). " \
            "조건을 못 채우면 0이다."
-    comp["note"] = f"{comp['note']} {note}" if comp.get("note") else note
+    comp = _record_discount(comp, "condition", before, value, p, note,
+                            conditional_probability=p)
+    comp["conditional_probability"] = p
+    comp["label"] = f"{comp['label']} · 조건 할인 {p * 100:.0f}%"
+    return comp
+
+
+def emblem_deck_fit_factor(cfg, stage, choice=False):
+    """무작위 상징의 덱 적합 기대 계수와 (적합 확률, 잔존 비율)을 돌려준다."""
+    if choice:
+        p = cfg.get("emblem_choice_fit_probability", 0.95)
+    else:
+        table = cfg.get("emblem_deck_fit_probability",
+                        DEFAULT_CONFIG["emblem_deck_fit_probability"])
+        p = table.get(str(stage), 0.5) if isinstance(table, dict) else table
+    salvage = cfg.get("emblem_unfit_value_factor", 0.2)
+    return round(p + (1 - p) * salvage, 3), p, salvage
+
+
+def apply_emblem_deck_fit(comp, cfg, stage, choice=False):
+    """무작위 상징에 덱 적합 할인을 적용한다.
+
+    덱에 맞는 특성이 나올 확률만큼만 제값을 치고, 안 맞는 상징은
+    방향 전환 등 잔존 가치 비율만큼만 인정한다. 지연 상징은 이 할인
+    위에 지연 할인까지 겹쳐 적용된다.
+    """
+    factor, p, salvage = emblem_deck_fit_factor(cfg, stage, choice)
+    if factor >= 1:
+        return comp
+    before = comp["value"]
+    value = round(before * factor, 1)
+    note = f"덱 적합 할인: {before:g}점 x 적합 계수 {factor:g} " \
+           f"(덱에 맞을 확률 {p * 100:.0f}%, 안 맞으면 가치 " \
+           f"{salvage * 100:.0f}%만 인정) = {value:g}점 " \
+           f"({round(value - before, 1):g}점). " \
+           "상징에 맞춰 덱 방향을 바꿀 수 있으면 실제 가치는 더 높다."
+    comp = _record_discount(comp, "deck_fit", before, value, factor, note,
+                            deck_fit_probability=p,
+                            unfit_value_factor=salvage)
+    comp["deck_fit_probability"] = p
+    comp["deck_fit_factor"] = factor
+    comp["unfit_value_factor"] = salvage
+    comp["label"] = f"{comp['label']} · 덱 적합 할인 {factor * 100:.0f}%"
     return comp
 
 
@@ -372,21 +438,20 @@ def apply_delay_discount(comp, delay_turns, cfg, stage=None, round_num=None):
         return comp
     per_turn = cfg.get("delayed_discount_per_turn", 0.05)
     factor = (1 - per_turn) ** delay_turns
-    gross = comp["value"]
-    value = round(gross * factor, 1)
-    comp = dict(comp)
-    comp["value"] = value
-    comp["gross_value"] = gross
-    comp["delay_turns"] = delay_turns
-    comp["delay_factor"] = round(factor, 3)
-    comp["discount_value"] = round(value - gross, 1)
+    before = comp["value"]
+    value = round(before * factor, 1)
     arrival = _arrival_label(stage, round_num, delay_turns)
-    comp["arrival"] = arrival
     when = f"{delay_turns}턴 후" + (f"({arrival}쯤)" if arrival else "")
     note = f"지연 할인: {when} 도착해 그만큼 늦게 쓴다. " \
-           f"원래 {gross:g}점 x {1 - per_turn:g}^{delay_turns} " \
-           f"= {value:g}점 ({comp['discount_value']:g}점)."
-    comp["note"] = f"{comp['note']} {note}" if comp.get("note") else note
+           f"{before:g}점 x {1 - per_turn:g}^{delay_turns} " \
+           f"= {value:g}점 ({round(value - before, 1):g}점)."
+    comp = _record_discount(comp, "delay", before, value, factor, note,
+                            delay_turns=delay_turns, arrival=arrival)
+    comp["delay_turns"] = delay_turns
+    comp["delay_factor"] = round(factor, 3)
+    comp["arrival"] = arrival
+    if "지연 할인" not in comp["label"]:
+        comp["label"] = f"{comp['label']} · 지연 할인"
     return comp
 
 
@@ -471,23 +536,31 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             break
 
     # 상징(엠블럼): 즉시 받는 것과 N턴 후 받는 것을 구분한다.
-    # 지연분은 도착까지의 턴 수만큼 복리 할인한다(예: 3턴 후면 0.95^3).
+    # 무작위 상징은 덱에 맞는 특성이 나올 확률만큼 덱 적합 할인을 받고,
+    # 지연분은 그 위에 도착까지의 턴 수만큼 복리 할인까지 겹친다
+    # (예: 2스테이지 무작위 상징 3턴 후 = 15 x 적합 0.68 x 0.95^3).
+    # 직접 고르거나 특정 특성 상징이면 고르는 쪽이 덱을 아니까 할인이 작다.
     emblem_gold = cfg.get("emblem_gold", 15)
     m = re.search(r"상징\s*(\d+)\s*개", t)
     if m:
         n = int(m.group(1))
         clause = next((c for c in _clauses(t) if "상징" in c), "")
-        comps.append(apply_condition_discount(
-            {"label": f"무작위 상징 {n}개(즉시)",
-             "value": round(n * emblem_gold, 1)}, clause, cfg))
+        is_random = "무작위" in clause
+        choice = not is_random
+        kind_label = "무작위 상징" if is_random else "상징"
+        comps.append(apply_condition_discount(apply_emblem_deck_fit(
+            {"label": f"{kind_label} {n}개(즉시)",
+             "value": round(n * emblem_gold, 1)}, cfg, stage, choice),
+            clause, cfg))
         m2 = re.search(r"(?:전투\s*(\d+)\s*회|(\d+)\s*(?:턴|라운드))\s*후"
                        r"[^.]{0,12}?(\d+)\s*개\s*더", t)
         if m2:
             delay_turns = int(m2.group(1) or m2.group(2))
             n2 = int(m2.group(3))
-            comps.append(apply_delay_discount(
-                {"label": f"{delay_turns}턴 후 상징 {n2}개 · 지연 할인",
+            comps.append(apply_delay_discount(apply_emblem_deck_fit(
+                {"label": f"{delay_turns}턴 후 {kind_label} {n2}개",
                  "value": round(n2 * emblem_gold, 1)},
+                cfg, stage, choice),
                 delay_turns, cfg, stage, round_num))
 
     # 챔피언 지급: 단계 x 명수 = 상점가 환산

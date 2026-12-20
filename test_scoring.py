@@ -73,13 +73,32 @@ text4 = """2-1
 r4 = scoring.analyze_screen_text(cfg, td, text4, stage=2, tier="prismatic")
 assert r4["tier"] == "gold", r4  # 이름 등록부가 설명 속 프리즘·골드보다 우선
 c4 = {x["name"]: x for x in r4["candidates"]}
-# 즉시 상징 15 + 3턴 후 상징 15 x 0.95^3 = 12.9 (지연 할인 -2.1) = 27.9
-assert c4["뻗어가는 뿌리"]["value"] == 27.9 and c4["뻗어가는 뿌리"]["diff"] == 12.9, c4
-_delayed = [b for b in c4["뻗어가는 뿌리"]["breakdown"]
-            if b.get("delay_turns")][0]
+# 무작위 상징은 덱 적합 할인(2스: 맞을 확률 60%, 안 맞으면 20%만 인정
+# -> 계수 0.68)을 먼저 받는다. 즉시 15 x 0.68 = 10.2,
+# 3턴 후 상징은 지연 할인까지 겹쳐 15 x 0.68 x 0.95^3 = 8.7. 합계 18.9.
+assert c4["뻗어가는 뿌리"]["value"] == 18.9 and c4["뻗어가는 뿌리"]["diff"] == 3.9, c4
+assert c4["뻗어가는 뿌리"]["value_tier"] == "A", c4
+_imm, _delayed = c4["뻗어가는 뿌리"]["breakdown"]
+assert _imm["gross_value"] == 15 and _imm["value"] == 10.2, _imm
+assert _imm["deck_fit_probability"] == 0.6 and _imm["deck_fit_factor"] == 0.68, _imm
+assert _imm["discount_value"] == -4.8, _imm
 assert _delayed["delay_turns"] == 3 and _delayed["arrival"] == "2-4", _delayed
-assert _delayed["gross_value"] == 15 and _delayed["value"] == 12.9, _delayed
-assert _delayed["discount_value"] == -2.1, _delayed
+assert _delayed["gross_value"] == 15 and _delayed["value"] == 8.7, _delayed
+assert _delayed["discount_value"] == -6.3, _delayed
+# 지연분 할인 내역은 덱 적합 -> 지연 순서로 두 단계가 남는다
+assert [d["kind"] for d in _delayed["discounts"]] == ["deck_fit", "delay"], _delayed
+assert _delayed["discounts"][0]["value"] == 10.2, _delayed
+assert _delayed["discounts"][1]["before"] == 10.2, _delayed
+assert "덱 적합 할인" in _delayed["note"] and "지연 할인" in _delayed["note"]
+# 스테이지가 오르면 덱이 굳어 적합 확률이 낮아진다
+assert scoring.emblem_deck_fit_factor(cfg, 2) == (0.68, 0.6, 0.2)
+assert scoring.emblem_deck_fit_factor(cfg, 3) == (0.6, 0.5, 0.2)
+assert scoring.emblem_deck_fit_factor(cfg, 4) == (0.52, 0.4, 0.2)
+# 직접 고르는 상징은 할인이 거의 없다
+assert scoring.emblem_deck_fit_factor(cfg, 2, choice=True)[0] == 0.96
+_r = scoring.analyze_screen_text(
+    cfg, td, "4-2\n특성 나무\n무작위 상징 1개를 획득합니다.")
+assert _r["candidates"][0]["value"] == 7.8, _r  # 15 x 0.52
 # 챔피언 4명(4) + 턴제 조건부 경험치: 남은 기회 8턴, 턴마다 경험치 3,
 # 첫 턴 충족 확률 60%가 턴마다 0.97배로, 가치는 0.98배로 낮아져 12.1
 # (매 턴 받는다고 치면 24) = 16.1, 골드 기준 15보다 +1.1
