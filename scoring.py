@@ -40,6 +40,15 @@ DEFAULT_CONFIG = {
     "emblem_unfit_value_factor": 0.2,
     # 상징을 직접 고를 수 있으면 덱에 맞는 것을 고르므로 할인이 거의 없다.
     "emblem_choice_fit_probability": 0.95,
+    # 판도라식 대기석 아이템 변환은 아이템을 새로 주는 게 아니라
+    # 이미 가진 아이템을 무작위로 바꾸는 선택권이다. 고점만 보면 커 보이지만
+    # 원하는 아이템이 제때 나오지 않을 위험이 크므로, 고점 가치에
+    # '원하는 아이템 확률 + 실패 시 잔존 가치'를 곱한 기대값만 인정한다.
+    # 스테이지가 오를수록 덱이 굳고 남은 라운드가 적어 확률을 낮춘다.
+    # 예: 4스테이지 고점 12 x (0.35 + 0.65x0.2=0.48) = 5.8점.
+    "bench_item_transform_gross_value": {"2": 8, "3": 10, "4": 12},
+    "bench_item_desired_probability": {"2": 0.55, "3": 0.45, "4": 0.35},
+    "bench_item_unfit_value_factor": 0.2,
     # 지연 보상(예: 전투 3회 후 상징)은 도착까지의 턴 수만큼 복리로 할인한다.
     # 3턴 지연이면 (1-0.05)^3 = 0.857배. 즉시 받는 보상과 같은 값으로 치지 않는다.
     "delayed_discount_per_turn": 0.05,
@@ -391,6 +400,42 @@ def apply_emblem_deck_fit(comp, cfg, stage, choice=False):
     return comp
 
 
+def bench_item_transform_factor(cfg, stage):
+    """대기석 무작위 변환의 기대 계수와 (원하는 아이템 확률, 잔존 비율)."""
+    table = cfg.get("bench_item_desired_probability",
+                    DEFAULT_CONFIG["bench_item_desired_probability"])
+    p = table.get(str(stage), 0.4) if isinstance(table, dict) else table
+    salvage = cfg.get("bench_item_unfit_value_factor", 0.2)
+    return round(p + (1 - p) * salvage, 3), p, salvage
+
+
+def apply_bench_item_transform_risk(comp, cfg, stage):
+    """판도라식 대기석 변환에 원하는 아이템을 못 뽑을 위험을 할인한다.
+
+    변환 고점은 원하는 아이템이 나왔을 때의 값일 뿐이다. 안 맞는
+    아이템이 나오면 다음 변환까지 기다리거나 덱에 덜 맞는 아이템을
+    써야 하므로, 실패분은 잔존 가치 비율만큼만 인정한다.
+    """
+    factor, p, salvage = bench_item_transform_factor(cfg, stage)
+    if factor >= 1:
+        return comp
+    before = comp["value"]
+    value = round(before * factor, 1)
+    note = f"무작위 위험 할인: {before:g}점 x 기대 계수 {factor:g} " \
+           f"(원하는 아이템 확률 {p * 100:.0f}%, 안 맞으면 가치 " \
+           f"{salvage * 100:.0f}%만 인정) = {value:g}점 " \
+           f"({round(value - before, 1):g}점). " \
+           "고점은 높지만 원하는 아이템이 제때 나오지 않을 수 있다."
+    comp = _record_discount(comp, "random_item_risk", before, value, factor,
+                            note, desired_probability=p,
+                            unfit_value_factor=salvage)
+    comp["desired_probability"] = p
+    comp["random_item_factor"] = factor
+    comp["unfit_value_factor"] = salvage
+    comp["label"] = f"{comp['label']} · 무작위 위험 할인 {factor * 100:.0f}%"
+    return comp
+
+
 def detect_round(text):
     """화면 글자에서 '2-1' 같은 표기를 찾아 (스테이지, 라운드)를 돌려준다."""
     m = re.search(r"\b([234])\s*[-–]\s*([1-7])\b", text or "")
@@ -630,7 +675,42 @@ def parse_components(text, cfg, stage, tier, round_num=None):
                 {"label": f"{word} {n}개",
                  "value": round(n * pts * stage_base, 1)}, clause, cfg),
                 clause, cfg, stage, round_num))
-    return comps
+
+    # 판도라식 대기석 변환: 아이템 자체가 아니라 무작위 교체 선택권이다.
+    # 고점 가치(스테이지별 추정)를 그대로 더하지 않고, 원하는 아이템을
+    # 뽑지 못할 위험을 할인한 기대값만 반영한다.
+    if re.search(r"대기석(?:의|에\s*있는)?\s*아이템[^.]{0,24}"
+                 r"(?:무작위|랜덤)[^.]{0,24}(?:변|바뀌)", t):
+        gross_table = cfg.get(
+            "bench_item_transform_gross_value",
+            DEFAULT_CONFIG["bench_item_transform_gross_value"])
+        gross = gross_table.get(str(stage), 10) \
+            if isinstance(gross_table, dict) else gross_table
+        comps.append(apply_bench_item_transform_risk(
+            {"label": "대기석 변환", "value": round(float(gross), 1)},
+            cfg, stage))
+
+    def order(comp):
+        label = comp.get("label", "")
+        if "증강 획득" in label:
+            return 0
+        if "상징" in label:
+            return 1
+        if "챔피언" in label:
+            return 2
+        if "아이템" in label and "대기석 변환" not in label:
+            return 3
+        if "골드" in label:
+            return 4
+        if "경험치" in label:
+            return 5
+        if "새로고침" in label:
+            return 6
+        if "대기석 변환" in label:
+            return 7
+        return 8
+
+    return sorted(comps, key=order)
 
 
 def _is_composite(text, comps):
@@ -639,7 +719,8 @@ def _is_composite(text, comps):
     if len(comps) == 1:
         label = comps[0]["label"]
         return any(k in label for k in
-                   ("증강 획득", "상징", "챔피언", "조건", "손실"))
+                   ("증강 획득", "상징", "챔피언", "조건", "손실",
+                    "대기석 변환"))
     return False
 
 
@@ -839,7 +920,8 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
                                 round_num)
                 or any(k in line for k in
                        ("경험치", "잃", "가득", "종료", "전투", "개 더",
-                        "추가로", "또한", "상징"))):
+                        "추가로", "또한", "상징", "획득", "골드", "아이템",
+                        "변합니다", "변환"))):
             # 아직 수치 없는 블록의 설명 줄, 또는 조건부·추가 효과 줄은
             # 같은 후보로 붙인다. 그 외 줄(아이템 이름 등)은 새 블록.
             blocks[-1]["lines"].append(line)

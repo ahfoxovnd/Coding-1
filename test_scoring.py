@@ -141,6 +141,34 @@ assert c4["무작위 상자 II"]["value"] == 17 and c4["무작위 상자 II"]["d
 assert c4["무작위 상자 II"]["meta_tier"] == "S", c4
 assert [b["value"] for b in c4["무작위 상자 II"]["breakdown"]] == [25, -8]
 
+# 판도라의 아이템 II++ (4-2 골드, 기준 30점): 대기석 변환 고점 12점을
+# 그대로 더하지 않는다. 원하는 아이템 확률 35%, 안 맞으면 잔존 가치
+# 20%만 인정해 기대 계수 0.48, 변환 가치는 5.8점이다.
+# 조합 2개 20 + 7골드 + 변환 5.8 = 32.8, 기준보다 +2.8점.
+text5 = """4-2
+판도라의 아이템 II++
+라운드 시작: 대기석의 아이템이 무작위로 변합니다.
+무작위 조합 아이템 2개와 7골드를 획득합니다."""
+r5 = scoring.analyze_screen_text(cfg, td, text5, stage=4, tier="gold")
+assert len(r5["candidates"]) == 1, r5
+_pandora = r5["candidates"][0]
+assert _pandora["name"] == "판도라의 아이템 II++", _pandora
+assert _pandora["tier"] == "gold" and _pandora["avg"] == 30, _pandora
+assert _pandora["value"] == 32.8 and _pandora["diff"] == 2.8, _pandora
+assert _pandora["value_tier"] == "B", _pandora
+_transform = [b for b in _pandora["breakdown"]
+              if "대기석 변환" in b["label"]][0]
+assert _transform["gross_value"] == 12 and _transform["value"] == 5.8, _transform
+assert _transform["desired_probability"] == 0.35, _transform
+assert _transform["random_item_factor"] == 0.48, _transform
+assert _transform["discount_value"] == -6.2, _transform
+assert [d["kind"] for d in _transform["discounts"]] == ["random_item_risk"]
+assert "무작위 위험 할인" in _transform["note"]
+# 스테이지가 낮으면 덱 방향을 바꾸기 쉬워 기대 계수가 높다
+assert scoring.bench_item_transform_factor(cfg, 2) == (0.64, 0.55, 0.2)
+assert scoring.bench_item_transform_factor(cfg, 3) == (0.56, 0.45, 0.2)
+assert scoring.bench_item_transform_factor(cfg, 4) == (0.48, 0.35, 0.2)
+
 print("모든 테스트 통과")
 
 # 등급 구분: 이름 등록부·색상

@@ -1,5 +1,5 @@
 {
- "data_version": 6,
+ "data_version": 7,
  "patch": "19.2",
  "config": {
   "patch": "19.2",
@@ -40,6 +40,17 @@
   },
   "emblem_unfit_value_factor": 0.2,
   "emblem_choice_fit_probability": 0.95,
+  "bench_item_transform_gross_value": {
+   "2": 8,
+   "3": 10,
+   "4": 12
+  },
+  "bench_item_desired_probability": {
+   "2": 0.55,
+   "3": 0.45,
+   "4": 0.35
+  },
+  "bench_item_unfit_value_factor": 0.2,
   "champion_gold_per_cost": 1,
   "conditional_probability": {
    "default": 0.7,
@@ -238,6 +249,10 @@
   "무작위 상자": {
    "note": "무작위 증강 획득(그 등급 평균값 환산) - 골드 손실분을 빼고 계산한다.",
    "rarity": "silver"
+  },
+  "판도라의 아이템 II++": {
+   "note": "라운드 시작마다 대기석 아이템이 무작위로 변하고, 무작위 조합 아이템 2개와 7골드를 획득한다. 대기석 변환은 아이템을 새로 주는 게 아니라 이미 가진 아이템을 바꾸는 선택권이라 고점만으로 치지 않는다. 4스테이지 고점 12점에 원하는 아이템 확률 35%와 실패 시 잔존 가치 20%를 반영한 기대 계수 0.48을 곱해 5.8점만 인정한다. 조합 2개 20점 + 7골드 + 변환 5.8점 = 32.8점으로, 골드 기준 30점보다 +2.8점이다. 대기석에 바꿀 아이템이 많거나 원하는 아이템이 넓으면 실제 가치는 더 높고, 특정 아이템 하나가 꼭 필요하면 더 낮다. 계수는 bench_item_transform_gross_value·bench_item_desired_probability·bench_item_unfit_value_factor에서 조정할 수 있다.",
+   "rarity": "gold"
   }
  },
  "augment_rarities": {
@@ -266,6 +281,7 @@
   "피냐타": "gold",
   "어수선한 마음": "gold",
   "무작위 상자 II": "gold",
+  "판도라의 아이템 II++": "gold",
   "남작의 소굴": "prismatic",
   "미친 과학": "prismatic",
   "진형 유지": "prismatic",
@@ -282,5 +298,6 @@
  "rarity_note": "등급 판정 우선순위: 1) augment_rarities 이름 등록부 2) 카드 테두리·아이콘 색상 3) 머리글 등급 단어. 설명 속 '프리즘 증강 획득'·'8골드 손실'은 카드 자체 등급이 아니라 구성요소로만 계산한다.",
  "conditional_note": "조건이 붙은 효과는 원래 가치에 예상 충족 확률(config.conditional_probability)을 곱해 조건 할인을 적용한다. 대기석 가득 60%, 승리 50%, 패배·처치·살아남기 60%, 연승·연패 50%, 그 외 조건 70%, 종료 시·마다 같은 시점 조건 85%. 턴마다 조건을 채워야 받는 경험치는 남은 기회 턴 수(conditional_remaining_turns, 전형적인 증강 라운드보다 늦게 고르면 지난 턴만큼 감소) 동안 턴별 확률 감소(0.97배)와 가치 감소(0.98배)를 반영해 합산한다. 전부 추정치라 이 파일만 고치면 조정된다.",
  "delayed_note": "N턴 후 받는 보상은 도착까지 늦게 쓰므로 턴마다 delayed_discount_per_turn(기본 5%)씩 복리 할인한다. 예: 전투 3회 후 상징은 0.95^3=0.857배. 즉시 받는 보상과 같은 값으로 치지 않는다.",
- "emblem_note": "무작위 상징은 덱에 맞는 특성이 나올 확률(emblem_deck_fit_probability, 2/3/4스테이지 60/50/40%)만큼만 제값을 치고, 안 맞는 상징은 emblem_unfit_value_factor(20%)만큼만 인정한다. 기대 계수 = 적합 확률 + (1-적합 확률) x 잔존 비율이라 2스테이지 0.68배, 3스테이지 0.6배, 4스테이지 0.52배다. 스테이지가 오를수록 덱이 굳어 방향 전환이 어려워 확률을 낮췄다. 지연 상징은 덱 적합 할인 위에 지연 할인까지 겹친다. 직접 고르거나 특정 특성 상징은 emblem_choice_fit_probability(95%)를 쓴다. 전부 추정치라 이 파일만 고치면 조정된다."
+ "emblem_note": "무작위 상징은 덱에 맞는 특성이 나올 확률(emblem_deck_fit_probability, 2/3/4스테이지 60/50/40%)만큼만 제값을 치고, 안 맞는 상징은 emblem_unfit_value_factor(20%)만큼만 인정한다. 기대 계수 = 적합 확률 + (1-적합 확률) x 잔존 비율이라 2스테이지 0.68배, 3스테이지 0.6배, 4스테이지 0.52배다. 스테이지가 오를수록 덱이 굳어 방향 전환이 어려워 확률을 낮췄다. 지연 상징은 덱 적합 할인 위에 지연 할인까지 겹친다. 직접 고르거나 특정 특성 상징은 emblem_choice_fit_probability(95%)를 쓴다. 전부 추정치라 이 파일만 고치면 조정된다.",
+ "bench_item_transform_note": "판도라식 대기석 아이템 변환은 고점 가치(bench_item_transform_gross_value, 2/3/4스테이지 8/10/12점)를 그대로 더하지 않는다. 원하는 아이템이 나올 확률(bench_item_desired_probability, 55/45/35%)만큼만 제값을 치고, 안 맞는 아이템은 bench_item_unfit_value_factor(20%)만큼만 인정한다. 기대 계수는 2스테이지 0.64배, 3스테이지 0.56배, 4스테이지 0.48배라 변환 가치는 5.1/5.6/5.8점이다. 스테이지가 오를수록 덱이 굳고 남은 라운드가 적어 원하는 아이템을 제때 뽑을 확률을 낮췄다. 전부 추정치라 이 파일만 고치면 조정된다."
 }

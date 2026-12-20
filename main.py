@@ -57,9 +57,11 @@ def _short_component(comp):
         return "챔피언"
     if "프리즘 증강" in label:
         return "프리즘 증강"
-    if "골드 손실" in label:
+    if "골드 손실" in label or "골드 획득" in label:
         return "골드"
-    return label.replace("(평균값)", "").strip()
+    if "대기석 변환" in label:
+        return "대기석 변환"
+    return label.replace("조합 아이템", "조합").replace("(평균값)", "").strip()
 
 
 def _component_line(breakdown):
@@ -110,6 +112,14 @@ def _discount_lines(breakdown):
                     f"조건 할인: {_num(d['before'])} × "
                     f"{d['conditional_probability'] * 100:.0f}% = "
                     f"{_num(d['value'])} ({_num(d['discount_value'])})")
+            elif d["kind"] == "random_item_risk":
+                lines.append(
+                    f"무작위 위험 할인: {_num(d['before'])} × "
+                    f"{_num(d['factor'])} = {_num(d['value'])} "
+                    f"({_num(d['discount_value'])})")
+                lines.append(
+                    f"원할 확률 {d['desired_probability'] * 100:.0f}%, "
+                    f"안 맞으면 가치 {d['unfit_value_factor'] * 100:.0f}%만 인정")
         if not comp.get("discounts") and \
                 "conditional_probability" in comp and \
                 not comp.get("turn_based"):
@@ -518,7 +528,7 @@ class App(tk.Tk):
                 tag = "rec"
                 rec_value_next = False
             elif line.startswith(("덱 적합 할인:", "지연 할인:", "조건 할인:",
-                                  "턴 계산:")):
+                                  "턴 계산:", "무작위 위험 할인:")):
                 tag = "calc"
             elif "점 이득" in line:
                 tag = "gain"
