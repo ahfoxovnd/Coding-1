@@ -3,7 +3,7 @@
 실행하면 게임 화면 위에 작은 창이 떠서, 일정 주기(기본 2.5초)로
 화면을 캡처해 글자를 인식(OCR)하고 자동으로 판단합니다.
 - 증강 후보 최대 3개: 스테이지·등급 기준 평균 대비 이득/손해 점수
-  (+몇 점 이득, -몇 점 손해), 가치(평균 대비 %), 가치 티어(S~D, 영상 공식 추정),
+  (+몇 점, -몇 점), 가치(평균 대비 %), 가치 티어(S~D, 영상 공식 추정),
   메타 티어(tier_data.json, 없으면 미확인), 추천 표시
 - 화면에서 찾은 아이템: 가치 점수와 메타 티어
 
@@ -96,16 +96,17 @@ def ocr_screen():
 
 
 class BadgeOverlay(tk.Toplevel):
-    """증강 카드 하단에 붙는 점수 표시 (투명 전체화면 캔버스).
+    """증강 카드 하단에 붙는 점수 배지 (투명 전체화면 캔버스).
 
-    배경 상자 없이 투명한 상태에서 점수 글자만 그린다.
-    읽기 쉽게 글자 뒤에 검은 외곽선(여러 방향 겹침)과 그림자를 깔고,
-    추천은 금색 별, 이득은 초록·손해는 빨강으로 표시한다.
+    테두리는 그대로 두고, 배경은 검은색에 투명도를 줘서
+    (stipple 점무늬로 약 50%만 칠해) 뒤 화면이 가려지지 않게 한다.
+    글자는 겹쳐 그리지 않고 한 번만 그려 또렷하게 보이게 한다.
+    추천은 금색, 이득은 초록·손해는 빨강으로 표시한다.
     클릭은 게임으로 통과시키고, 후보가 없으면 숨긴다.
     """
 
     CARD_CENTERS = (0.275, 0.500, 0.725)  # 카드 중심 x (화면 너비 비율)
-    BADGE_TOP = 0.815                      # 배지 위쪽 y (화면 높이 비율)
+    BADGE_TOP = 0.812                      # 배지 위쪽 y (화면 높이 비율)
     TRANSPARENT = "#ff00ff"
 
     def __init__(self, master):
@@ -135,19 +136,12 @@ class BadgeOverlay(tk.Toplevel):
         except Exception:
             pass
 
-    def _outlined_text(self, x, y, text, fill, font):
-        """배경 없이도 읽히게 검은 외곽선+그림자를 깔고 글자를 그린다."""
-        c = self.canvas
-        # 그림자 (오른쪽 아래로 살짝)
-        c.create_text(x + 2, y + 2, text=text, fill="#000000", font=font)
-        # 외곽선: 8방향으로 2px씩 겹쳐 두꺼운 검은 테두리를 만든다
-        for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2),
-                       (-2, -2), (2, -2), (-2, 2), (2, 2),
-                       (-1, -2), (1, -2), (-1, 2), (1, 2),
-                       (-2, -1), (2, -1), (-2, 1), (2, 1)):
-            c.create_text(x + dx, y + dy, text=text,
-                          fill="#000000", font=font)
-        c.create_text(x, y, text=text, fill=fill, font=font)
+    def _rounded_rect(self, x0, y0, x1, y1, r, **kw):
+        """둥근 사각형 배지 배경/테두리를 그린다."""
+        pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r,
+               x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1,
+               x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
+        return self.canvas.create_polygon(pts, smooth=True, **kw)
 
     def show_candidates(self, candidates):
         c = self.canvas
@@ -156,30 +150,51 @@ class BadgeOverlay(tk.Toplevel):
             self.withdraw()
             return
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        bh = max(40, int(sh * 0.048))
+        bh = max(36, int(sh * 0.042))
         top = int(sh * self.BADGE_TOP)
         for i, cand in enumerate(candidates[:3]):
             cx = int(sw * self.CARD_CENTERS[i])
             rec = bool(cand.get("recommended"))
-            # 검은 배경 상자 없이 투명한 상태에서 점수 글자만 표시한다.
-            # 가독성은 글자 외곽선과 그림자로 확보한다.
             # 배지에는 증강 이름 없이 점수와 티어만 표시한다.
             # 이름은 오른쪽 팝업에서 확인한다.
             if cand.get("value") is None:
                 sub = f"메타 {cand.get('meta_tier') or '미확인'} · 가치 미확인"
                 color = "#c9d4e8"
             else:
-                diff = cand.get("diff_label", "")
-                color = "#4ade80" if str(diff).startswith("+") else "#f87171"
+                # 배지에는 '이득/손해' 글자 없이 + 또는 - 부호만 표시한다.
+                diff = (str(cand.get("diff_label", ""))
+                        .replace(" 이득", "").replace(" 손해", ""))
+                color = "#4ade80" if diff.startswith("+") else "#f87171"
                 sub = (f"{diff} · 가치 {cand.get('value_tier', '?')} · "
                        f"메타 {cand.get('meta_tier') or '미확인'}")
             if rec:
                 sub = "★추천 " + sub
                 color = "#ffd166"
-            # 배경이 없으므로 글자를 키우고 굵게, 외곽선과 함께 그린다
-            font_size = max(13, int(sh * 0.017))
-            self._outlined_text(cx, top + bh * 0.52, sub, color,
-                                ("", font_size, "bold"))
+            # 테두리는 그대로 두고, 배경은 검은색에 투명도를 준다.
+            # Tk 캔버스는 반투명 채우기를 직접 지원하지 않으므로
+            # stipple 점무늬(gray50, 약 50%)로 칠해 뒤 화면이 비쳐 보이게 한다.
+            bw = int(sw * 0.175)  # 카드 너비에 맞추고 배지끼리 겹치지 않게
+            x0, x1 = cx - bw // 2, cx + bw // 2
+            y0, y1 = top, top + bh
+            border = "#ffd166" if rec else "#8ea2c9"
+            self._rounded_rect(x0, y0, x1, y1, max(8, bh // 3),
+                               fill="#000000", stipple="gray50",
+                               outline=border, width=3 if rec else 2)
+            # 글자는 겹쳐 그리지 않고 한 번만 그린다. 배지 너비를
+            # 넘으면 글자 크기를 줄여 안에 들어가게 한다.
+            font_size = max(12, int(sh * 0.0155))
+            while font_size > 10:
+                item = c.create_text(cx, top + bh * 0.52, text=sub,
+                                     fill=color,
+                                     font=("", font_size, "bold"))
+                box = c.bbox(item)
+                if box and box[2] - box[0] <= bw - 16:
+                    break
+                c.delete(item)
+                font_size -= 1
+            else:
+                c.create_text(cx, top + bh * 0.52, text=sub, fill=color,
+                              font=("", font_size, "bold"))
         self.deiconify()
         self.lift()
 

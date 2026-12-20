@@ -27,19 +27,19 @@ assert len(r["candidates"]) == 3, r["candidates"]
 c = r["candidates"]
 assert c[0]["value"] == 20 and c[0]["avg"] == 10 and c[0]["value_tier"] == "S"
 # 스테이지·등급 기준 평균 대비 이득/손해 점수
-assert c[0]["diff"] == 10 and c[0]["diff_label"] == "+10점 이득", c[0]
+assert c[0]["diff"] == 10 and c[0]["diff_label"] == "+10점", c[0]
 assert c[1]["value"] == 20 and c[1]["avg"] == 12
-assert c[1]["diff"] == 8 and c[1]["diff_label"] == "+8점 이득", c[1]
+assert c[1]["diff"] == 8 and c[1]["diff_label"] == "+8점", c[1]
 assert c[2]["kind"] == "item" and c[2]["value"] == 3 and c[2]["avg"] == 2
-assert c[2]["diff"] == 1 and c[2]["diff_label"] == "+1점 이득", c[2]
+assert c[2]["diff"] == 1 and c[2]["diff_label"] == "+1점", c[2]
 # 손해·동일·미확인 표시
-assert scoring.diff_label(-3) == "-3점 손해"
+assert scoring.diff_label(-3) == "-3점"
 assert scoring.diff_label(0) == "0점 (기준과 같음)"
 assert scoring.diff_label(None) == "기준 대비 미확인"
 # 스테이지가 오르면 같은 돈 증강도 기준이 올라 이득이 줄어든다
 assert scoring.score_money(cfg, 2, "silver", gold=20)["diff"] == 10
 assert scoring.score_money(cfg, 4, "silver", gold=20)["diff"] == 0
-assert scoring.score_money(cfg, 4, "gold", gold=20)["diff_label"] == "-10점 손해"
+assert scoring.score_money(cfg, 4, "gold", gold=20)["diff_label"] == "-10점"
 assert sum(1 for x in c if x["recommended"]) == 1
 # 아이템: 긴 이름 우선, 중복 없음
 names = [i["name"] for i in r["items"]]
