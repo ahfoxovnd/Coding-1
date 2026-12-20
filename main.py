@@ -42,6 +42,84 @@ UI_RED = "#f87171"       # 손해
 UI_FONT = "Malgun Gothic"
 
 
+def _num(value):
+    return f"{value:g}"
+
+
+def _short_component(comp):
+    """구성요소 이름을 팝업에 들어갈 짧은 말로 줄인다."""
+    label = str(comp.get("label", "")).split(" · ")[0]
+    if "상징" in label:
+        if comp.get("delay_turns"):
+            return f"{comp['delay_turns']}턴 후 상징"
+        return "즉시 상징" if "즉시" in label else "상징"
+    if "챔피언" in label:
+        return "챔피언"
+    if "프리즘 증강" in label:
+        return "프리즘 증강"
+    if "골드 손실" in label:
+        return "골드"
+    return label.replace("(평균값)", "").strip()
+
+
+def _component_line(breakdown):
+    parts = []
+    for comp in breakdown:
+        label = _short_component(comp)
+        value = comp["value"]
+        if not parts:
+            parts.append(f"{label} {_num(value)}")
+        elif value < 0:
+            parts.append(f"- {_num(abs(value))}{label}")
+        else:
+            parts.append(f"+ {label} {_num(value)}")
+    return " ".join(parts)
+
+
+def _discount_lines(breakdown):
+    """할인 내역을 핵심 수치만 한 줄씩 적는다."""
+    lines = []
+    seen_deck_fit = set()
+    superscripts = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+    for comp in breakdown:
+        if comp.get("turn_based"):
+            lines.append(
+                f"턴 계산: 남은 {comp['remaining_turns']}턴 · "
+                f"예상 충족 {_num(comp['expected_triggers'])}회")
+        for d in comp.get("discounts", []):
+            if d["kind"] == "deck_fit":
+                key = (d["before"], d["factor"])
+                if key in seen_deck_fit:
+                    continue
+                seen_deck_fit.add(key)
+                lines.append(
+                    f"덱 적합 할인: {_num(d['before'])} × {_num(d['factor'])}")
+                lines.append(
+                    f"맞을 확률 {d['deck_fit_probability'] * 100:.0f}%, "
+                    f"안 맞으면 가치 {d['unfit_value_factor'] * 100:.0f}%만 인정")
+            elif d["kind"] == "delay":
+                turns = d["delay_turns"]
+                per_turn = d["factor"] ** (1 / turns) if turns else d["factor"]
+                power = str(turns).translate(superscripts)
+                lines.append(
+                    f"지연 할인: {_num(d['before'])} × "
+                    f"{_num(round(per_turn, 3))}{power} = {_num(d['value'])} "
+                    f"({_num(d['discount_value'])})")
+            elif d["kind"] == "condition":
+                lines.append(
+                    f"조건 할인: {_num(d['before'])} × "
+                    f"{d['conditional_probability'] * 100:.0f}% = "
+                    f"{_num(d['value'])} ({_num(d['discount_value'])})")
+        if not comp.get("discounts") and \
+                "conditional_probability" in comp and \
+                not comp.get("turn_based"):
+            lines.append(
+                f"조건 할인: {_num(comp['gross_value'])} × "
+                f"{comp['conditional_probability'] * 100:.0f}% = "
+                f"{_num(comp['value'])} ({_num(comp['discount_value'])})")
+    return lines
+
+
 def ocr_screen():
     """화면 중앙 영역 캡처 + OCR. 패키지가 없으면 안내 문자열 반환."""
     try:
@@ -354,6 +432,8 @@ class App(tk.Tk):
         self.result.tag_configure("loss", foreground=UI_RED)
         self.result.tag_configure("dim", foreground=UI_MUTED,
                                   font=(UI_FONT, 9))
+        self.result.tag_configure("calc", foreground="#f59e0b",
+                                  font=(UI_FONT, 9))
         self.result.pack(fill="both", expand=True, padx=8, pady=6)
 
         manual = ttk.LabelFrame(
@@ -427,6 +507,9 @@ class App(tk.Tk):
             # 글자 내용은 그대로 두고 줄 종류에 따라 색상만 입힌다.
             if "★추천" in line:
                 tag = "rec"
+            elif line.startswith(("덱 적합 할인:", "지연 할인:", "조건 할인:",
+                                  "턴 계산:")):
+                tag = "calc"
             elif "점 이득" in line:
                 tag = "gain"
             elif "점 손해" in line:
@@ -497,82 +580,34 @@ class App(tk.Tk):
         self._last_candidates = result["candidates"]
         self.badges.show_candidates(result["candidates"])
 
-        lines = [f"[{result['stage']}스테이지 · "
-                 f"{TIER_LABEL.get(result['tier'], result['tier'])}]"]
-        for i, c in enumerate(result["candidates"], 1):
-            mark = " ★추천" if c["recommended"] else ""
+        avg = scoring.averages(cfg, result["stage"], result["tier"])["money_gold"]
+        round_no = result.get("round") or 1
+        lines = [f"{result['stage']}-{round_no} · "
+                 f"{TIER_LABEL.get(result['tier'], result['tier'])} 증강 · "
+                 f"기준 {_num(avg)}점"]
+        for c in result["candidates"]:
+            lines.append("")
+            mark = "★추천 " if c["recommended"] else ""
             name = c["name"] or "이름 미확인"
             meta = c["meta_tier"] or "미확인"
+            lines.append(
+                f"{mark}{name} ({TIER_LABEL.get(c.get('tier'), '?')})")
             if c["value"] is None:
-                lines.append(f"후보 {i}{mark} {name} — 메타 티어 {meta} · "
-                             f"가치 수치 미확인")
-            else:
-                lines.append(
-                    f"후보 {i}{mark} {name} ({TIER_LABEL.get(c.get('tier'), '?')}) — 기준 {c['avg']}점보다 "
-                    f"{c['diff_label']} (가치 {c['value']}점 = 평균의 "
-                    f"{c['ratio']*100:.0f}%) · 가치 티어 {c['value_tier']} · "
-                    f"메타 티어 {meta} · {c['verdict']}")
-            for comp in c.get("breakdown", []):
-                sign = "+" if comp["value"] >= 0 else ""
-                lines.append(f"  · {comp['label']}: {sign}{comp['value']}점")
-                if comp.get("turn_based"):
-                    lines.append(
-                        f"    턴 계산: 남은 기회 {comp['remaining_turns']}턴, "
-                        f"턴마다 경험치 {comp['per_turn_xp']:g}, "
-                        f"예상 충족 {comp['expected_triggers']:g}회 "
-                        f"(매 턴 받는다고 치면 {comp['gross_value']:g}점, "
-                        f"{comp['discount_value']:g}점)")
-                # 덱 적합·지연·조건 할인이 겹치면 단계마다 한 줄씩 표시
-                for d in comp.get("discounts", []):
-                    if d["kind"] == "deck_fit":
-                        lines.append(
-                            f"    덱 적합 할인: {d['before']:g}점 x "
-                            f"적합 계수 {d['factor']:g} (덱에 맞을 확률 "
-                            f"{d['deck_fit_probability'] * 100:.0f}%, "
-                            f"안 맞으면 가치 "
-                            f"{d['unfit_value_factor'] * 100:.0f}%만 인정) "
-                            f"= {d['value']:g}점 "
-                            f"({d['discount_value']:g}점)")
-                    elif d["kind"] == "delay":
-                        arrival = d.get("arrival")
-                        when = f"{d['delay_turns']}턴 후" + \
-                            (f"({arrival}쯤)" if arrival else "")
-                        lines.append(
-                            f"    지연 할인: {when} 도착, "
-                            f"{d['before']:g}점 x {d['factor']:g} = "
-                            f"{d['value']:g}점 ({d['discount_value']:g}점)")
-                    elif d["kind"] == "condition":
-                        lines.append(
-                            f"    조건 할인: {d['before']:g}점 x "
-                            f"예상 충족 확률 "
-                            f"{d['conditional_probability'] * 100:.0f}% = "
-                            f"{d['value']:g}점 ({d['discount_value']:g}점)")
-                if not comp.get("discounts") and \
-                        "conditional_probability" in comp and \
-                        not comp.get("turn_based"):
-                    lines.append(
-                        f"    조건 할인: 원래 {comp['gross_value']:g}점 x "
-                        f"예상 충족 확률 "
-                        f"{comp['conditional_probability'] * 100:.0f}% = "
-                        f"{comp['value']:g}점 "
-                        f"({comp['discount_value']:g}점)")
-            for note in c.get("notes", []):
-                if note.startswith(("조건 할인:", "턴 계산:", "지연 할인:",
-                                    "덱 적합 할인:")):
-                    continue  # 위 구성요소 줄에 이미 표시함
-                lines.append(f"  ※ {note}")
-            lines.append(f"  인식 문구: {c['raw']}")
+                lines.append(f"가치 미확인 · 메타 {meta}")
+                continue
+            lines.append(
+                f"가치 {_num(c['value'])}점 · {c['diff_label']} · "
+                f"가치 {c['value_tier']} · 메타 {meta}")
+            breakdown = c.get("breakdown", [])
+            if breakdown:
+                lines.append(_component_line(breakdown))
+                lines.extend(_discount_lines(breakdown))
         if result["items"]:
             lines.append("")
-            lines.append("[아이템]")
             for it in result["items"]:
                 lines.append(
-                    f"{it['name']} ({KIND_LABEL.get(it['kind'], it['kind'])}) "
-                    f"— 가치 {it['points']}점 · 메타 티어 "
-                    f"{it['meta_tier'] or '미확인'}")
-        lines.append("")
-        lines.append("가치 티어=영상 공식 추정, 메타 티어=tier_data.json"
-                     f"({tier_data.get('patch_basis', '?')} 기준).")
+                    f"{it['name']} · 가치 {_num(it['points'])}점 · "
+                    f"메타 {it['meta_tier'] or '미확인'}")
         body = "\n".join(lines)
         if body != self._last_text:  # 같은 화면이면 다시 그리지 않음
             self._last_text = body
@@ -592,10 +627,8 @@ class App(tk.Tk):
             r = scoring.score_items(cfg, self.tier.get(), component=value)
         else:
             r = scoring.score_combat(cfg, self.tier.get(), ad=value)
-        self.show([f"기준 {r['avg']}점보다 {r['diff_label']} "
-                   f"(가치 {r['value']}점 = 평균의 {r['ratio']*100:.0f}%) "
-                   f"· 가치 티어 {scoring.value_tier(cfg, r['ratio'])} "
-                   f"({scoring.verdict(r['ratio'])})"])
+        self.show([f"가치 {_num(r['value'])}점 · {r['diff_label']} · "
+                   f"가치 {scoring.value_tier(cfg, r['ratio'])}"])
 
 
 if __name__ == "__main__":
