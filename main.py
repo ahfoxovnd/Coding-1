@@ -191,7 +191,8 @@ class BadgeOverlay(tk.Toplevel):
     테두리는 그대로 두고, 배경은 검은색에 투명도를 줘서
     (stipple 점무늬로 약 50%만 칠해) 뒤 화면이 가려지지 않게 한다.
     글자는 겹쳐 그리지 않고 한 번만 그려 또렷하게 보이게 한다.
-    추천은 금색, 이득은 초록·손해는 빨강으로 표시한다.
+    추천 배지는 ★추천·점수·가치·메타까지 글자 전체를 금색으로,
+    그 외 배지는 이득 초록·손해 빨강으로 표시한다.
     클릭은 게임으로 통과시키고, 후보가 없으면 숨긴다.
     """
 
@@ -258,6 +259,7 @@ class BadgeOverlay(tk.Toplevel):
                 sub = (f"{diff} · 가치 {cand.get('value_tier', '?')} · "
                        f"메타 {cand.get('meta_tier') or '미확인'}")
             if rec:
+                # ★추천만 금색이 아니라 점수·가치·메타까지 한 줄 전체를 금색으로
                 sub = "★추천 " + sub
                 color = UI_GOLD_BRIGHT
             # 테두리는 그대로 두고, 배경은 검은색에 투명도를 준다.
@@ -425,7 +427,8 @@ class App(tk.Tk):
                               highlightthickness=1,
                               highlightbackground="#2a3a5c",
                               highlightcolor=UI_GOLD, padx=8, pady=6)
-        # 결과 글자 색상: 추천은 금색, 이득 줄은 초록, 손해 줄은 빨강
+        # 결과 글자 색상: 추천 후보는 이름·점수·가치·메타 줄까지 전부 금색,
+        # 그 외 후보의 이득 줄은 초록, 손해 줄은 빨강
         self.result.tag_configure("rec", foreground=UI_GOLD_BRIGHT,
                                   font=(UI_FONT, 10, "bold"))
         self.result.tag_configure("gain", foreground=UI_GREEN)
@@ -503,10 +506,17 @@ class App(tk.Tk):
 
     def show(self, lines):
         self.result.delete("1.0", "end")
+        rec_value_next = False
         for i, line in enumerate(lines):
             # 글자 내용은 그대로 두고 줄 종류에 따라 색상만 입힌다.
+            # 추천 후보는 ★추천 이름 줄만이 아니라, 바로 다음 줄의
+            # 점수·가치·메타까지 전부 금색으로 표시한다.
             if "★추천" in line:
                 tag = "rec"
+                rec_value_next = True
+            elif rec_value_next and line.strip():
+                tag = "rec"
+                rec_value_next = False
             elif line.startswith(("덱 적합 할인:", "지연 할인:", "조건 할인:",
                                   "턴 계산:")):
                 tag = "calc"
