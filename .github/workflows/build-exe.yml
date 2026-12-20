@@ -27,11 +27,9 @@ jobs:
         run: python test_scoring.py
 
       - name: Build exe
-        run: >
-          pyinstaller --onefile --windowed --name TFT-Augment-Overlay
-          --add-data "config.json;."
-          --add-data "tier_data.json;."
-          main.py
+        run: |
+          python make_icon.py
+          pyinstaller --onefile --windowed --name TFT-Augment-Overlay --icon icon.ico --add-data "patch_data.json;." --add-data "config.json;." --add-data "tier_data.json;." main.py
 
       - name: Bundle Tesseract OCR with Korean data
         shell: pwsh
@@ -47,6 +45,8 @@ jobs:
             Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/kor.traineddata" -OutFile $kor
           }
           Copy-Item README.md package\
+          Copy-Item patch_data.json package\
+          "build-${{ github.run_number }}" | Set-Content package\version.txt
           Compress-Archive -Path package\* -DestinationPath TFT-Augment-Overlay.zip
 
       - name: Upload artifact
