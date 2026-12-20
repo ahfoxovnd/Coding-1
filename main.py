@@ -182,7 +182,7 @@ class BadgeOverlay(tk.Toplevel):
     """
 
     CARD_CENTERS = (0.275, 0.500, 0.725)  # 카드 중심 x (화면 너비 비율)
-    BADGE_TOP = 0.832                      # 배지 위쪽 y (화면 높이 비율, 카드 아래로 조금 내림)
+    BADGE_TOP = 0.812                      # 배지 위쪽 y (화면 높이 비율)
     TRANSPARENT = "#ff00ff"
 
     def __init__(self, master):
@@ -225,19 +225,11 @@ class BadgeOverlay(tk.Toplevel):
         if not candidates:
             self.withdraw()
             return
-        # 배지는 증강 카드 3장이 다 확인될 때만 카드 위치에 붙인다.
-        # 후보가 1~2개뿐이면 어느 카드인지 알 수 없어 엉뚱한 위치에
-        # 뜨므로 배지는 숨기고 팝업으로만 보여준다.
-        if len(candidates) != 3 or any(not c.get("name")
-                                       for c in candidates):
-            self.withdraw()
-            return
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         bh = max(36, int(sh * 0.042))
-        centers = cfg.get("badge_center_xs") or self.CARD_CENTERS
-        top = int(sh * float(cfg.get("badge_top_y", self.BADGE_TOP)))
+        top = int(sh * self.BADGE_TOP)
         for i, cand in enumerate(candidates[:3]):
-            cx = int(sw * centers[i])
+            cx = int(sw * self.CARD_CENTERS[i])
             rec = bool(cand.get("recommended"))
             # 배지에는 증강 이름 없이 점수와 티어만 표시한다.
             # 이름은 오른쪽 팝업에서 확인한다.
@@ -322,11 +314,6 @@ class App(tk.Tk):
         self._queue = queue.Queue()
         self._scanning = False
         self._last_text = ""
-        self._last_candidates = []
-        self._stable_sig = None
-        self._pending_sig = None
-        self._pending_count = 0
-        self._miss_count = 0
         self.configure(bg=UI_BG)
         self._apply_theme()
         self._build()
@@ -567,55 +554,23 @@ class App(tk.Tk):
     def _handle_scan(self, text, err, stage, tier, samples=None):
         now = time.strftime("%H:%M:%S")
         if err:
-            self._miss_count += 1
-            if self._miss_count >= 2:
-                self.badges.hide()
-                self._last_candidates = []
-                self._stable_sig = None
             self.status.config(text=f"{now} 인식 불가 — 수동 입력 사용")
             if err != self._last_text:
                 self._last_text = err
                 self.show([err, "수동 입력으로 판단하세요."])
             return
-        result = scoring.analyze_screen_text(
-            cfg, tier_data, text, stage=stage, tier=tier,
-            color_samples=samples, require_choice_screen=True)
+        result = scoring.analyze_screen_text(cfg, tier_data, text,
+                                             stage=stage, tier=tier,
+                                             color_samples=samples)
         # 화면에서 스테이지·등급을 읽었으면 표시도 맞춘다
         if result["stage"] != self.stage.get():
             self.stage.set(result["stage"])
         if result["tier"] != self.tier.get():
             self.tier.set(result["tier"])
         self.refresh()
-        # 점수 흔들림 방지: 같은 후보 구성이 2회 연속 읽힐 때만
-        # 표시를 바꾼다. OCR이 한 번 흔들려도 점수가 바뀌지 않는다.
-        _sig = (result["stage"], result["tier"], tuple(
-            (c.get("name"), c.get("value")) for c in result["candidates"]))
-        if result["candidates"] and _sig != self._stable_sig:
-            if _sig == self._pending_sig:
-                self._pending_count += 1
-            else:
-                self._pending_sig = _sig
-                self._pending_count = 1
-            if self._pending_count < 2 and self._stable_sig is not None:
-                return
-            if self._pending_count < 2:
-                # 첫 인식도 한 번 더 확인한 뒤 표시한다.
-                self.status.config(text=f"{now} 인식 확인 중")
-                return
-            self._stable_sig = _sig
-            self._pending_sig = None
-            self._pending_count = 0
-        if result["candidates"]:
-            self._miss_count = 0
 
         if not result["candidates"] and not result["items"]:
-            self._miss_count += 1
-            if self._miss_count >= 2:
-                self.badges.hide()
-                self._last_candidates = []
-                self._stable_sig = None
-                self._pending_sig = None
-                self._pending_count = 0
+            self.badges.hide()
             self.status.config(
                 text=f"{now} 후보·아이템을 못 찾음 (증강 선택/아이템 설명이 "
                      f"뜨면 자동 표시, 인식 정확도 미확인)")

@@ -41,9 +41,9 @@ assert c[0]["diff"] == 10 and c[0]["diff_label"] == "+10점 이득", c[0]
 # 팀 전체 공격력 20% = 20점, 조합 3개 x 스테이지 기준값 5 = 15점.
 assert c[1]["value"] == 20 and c[1]["avg"] == 10
 assert c[1]["diff"] == 10 and c[1]["diff_label"] == "+10점 이득", c[1]
-# 판도라의 대기석은 2-1 확정 점수표 v17(9점, 풀 우회 보정)이 우선한다.
-assert c[2]["kind"] == "composite" and c[2]["value"] == 9.0 and c[2]["avg"] == 10
-assert c[2]["diff"] == -1.0 and c[2]["diff_label"] == "-1점 손해", c[2]
+# 판도라의 대기석은 2-1 확정 점수표(7점)가 설명 파싱보다 우선한다.
+assert c[2]["kind"] == "composite" and c[2]["value"] == 7.0 and c[2]["avg"] == 10
+assert c[2]["diff"] == -3.0 and c[2]["diff_label"] == "-3점 손해", c[2]
 # 손해·동일·미확인 표시
 assert scoring.diff_label(-3) == "-3점 손해"
 assert scoring.diff_label(0) == "0점 (기준과 같음)"
@@ -102,9 +102,9 @@ r4 = scoring.analyze_screen_text(cfg, td, text4, stage=2, tier="prismatic")
 assert r4["tier"] == "gold", r4  # 이름 등록부가 설명 속 프리즘·골드보다 우선
 c4 = {x["name"]: x for x in r4["candidates"]}
 # 상징은 완성 아이템 가치에 덱 적합 계수(추정)를 곱해 점수로 계산한다.
-assert c4["뻗어가는 뿌리"]["value"] == 14.1, c4
+assert c4["뻗어가는 뿌리"]["value"] == 12.6, c4
 assert c4["뻗어가는 뿌리"]["estimated"], c4
-assert c4["뻗어가는 뿌리"]["value_tier"] == "B", c4
+assert c4["뻗어가는 뿌리"]["value_tier"] == "C", c4
 _imm, _delayed = _parsed("뻗어가는 뿌리", 2, "gold")["breakdown"]
 assert _imm["value"] == 6.8 and _imm["estimated"], _imm
 assert _delayed["delay_turns"] == 3 and _delayed["arrival"] == "2-4", _delayed
@@ -240,13 +240,13 @@ assert scoring._stat_kwargs(
 _jazz = scoring.analyze_screen_text(cfg, td, "2-1\n이거나 들어봐",
                                     stage=2, tier="gold")
 _jazz = _jazz["candidates"][0]
-assert _jazz["value"] == 12.8 and _jazz["avg"] == 15, _jazz
-assert _jazz["diff"] == -2.2 and _jazz["estimated"], _jazz
+assert _jazz["value"] == 13.8 and _jazz["avg"] == 15, _jazz
+assert _jazz["diff"] == -1.2 and _jazz["estimated"], _jazz
 assert [b["value"] for b in
         _parsed("이거나 들어봐", 2, "gold")["breakdown"]] == [5, 8.8]
 _jazz3 = scoring.analyze_screen_text(cfg, td, "3-2\n이거나 들어봐",
                                      stage=3, tier="gold")
-assert _jazz3["candidates"][0]["value"] == 19.4, _jazz3
+assert _jazz3["candidates"][0]["value"] == 20.9, _jazz3
 assert _jazz3["candidates"][0]["avg"] == 21, _jazz3
 
 # 특성 한정 스탯은 팀 전체가 아니라 예상 해당 인원/팀 인원만 반영한다.
@@ -273,8 +273,8 @@ assert _bronze["breakdown"][0]["scope"] == "team", _bronze
 _exp = scoring.analyze_screen_text(cfg, td, "2-1\n탐사",
                                    stage=2, tier="silver")
 _exp = _exp["candidates"][0]
-assert _exp["value"] == 6.8 and _exp["avg"] == 10, _exp
-assert _exp["diff"] == -3.2 and _exp["estimated"], _exp
+assert _exp["value"] == 7.8 and _exp["avg"] == 10, _exp
+assert _exp["diff"] == -2.2 and _exp["estimated"], _exp
 _exp_parsed = _parsed("탐사", 2, "silver")
 assert [b["value"] for b in _exp_parsed["breakdown"]] == [3, 4.9]
 assert all("33골드 손실" not in b["label"]
@@ -293,14 +293,14 @@ assert _audit_value("훈련 봇 변환", 2, "silver")["value"] == 11.0
 # 황금 드래곤: 유물 가치 - 팀 슬롯 손실 + 골드 생성.
 assert _audit_value("황금 드래곤", 2, "gold")["value"] == 9.0
 # 출세가도·투자자 관리+: 배율·반복 보상을 센다.
-assert _audit_value("출세가도", 2, "prismatic")["value"] == 24.4
+assert _audit_value("출세가도", 2, "prismatic")["value"] == 22.4
 assert _audit_value("투자자 관리+", 2, "gold")["value"] == 15.0
 # 행운의 기운+: 동전 추가 골드만 50% 할인한다.
 assert _audit_value("행운의 기운+", 2, "silver")["value"] == 21.0
 # 다 쓸 데가 있다니까·프리즘 티켓: %를 골드로 읽지 않는다.
 assert _audit_value("다 쓸 데가 있다니까", 2, "silver")["value"] == 10.1
 # 프리즘 티켓은 재계산 확정 점수 29점(2-1)이 파서 값 25.6점보다 우선.
-assert _audit_value("프리즘 티켓", 2, "prismatic")["value"] == 31.0
+assert _audit_value("프리즘 티켓", 2, "prismatic")["value"] == 29.0
 assert _parsed("프리즘 티켓", 2, "prismatic")["value"] == 25.6
 # 대출: 다음 증강 등급 하락 차감. 증강된 힘 4-2는 0점이 맞다.
 assert _audit_value("대출 선지급+", 2, "gold")["value"] == 26.0
@@ -352,7 +352,7 @@ assert _name_only["candidates"][0]["calculation"]["methods"], _name_only
 print("전체 증강 데이터 테스트 통과")
 
 # 등장 라운드별 확정 점수표(2026-12-20, patch_data data_version 16)
-assert scoring.load_patch_data()["data_version"] == 17
+assert scoring.load_patch_data()["data_version"] == 16
 _stage_scores = scoring.augment_stage_score_entries()
 assert len(_stage_scores) == 500, len(_stage_scores)
 assert sum(1 for e in _stage_scores if e.get("recalculated")) == 58
@@ -369,19 +369,19 @@ _box4 = scoring.analyze_screen_text(cfg, td, "4-2\n권투 교습",
                                     stage=4, tier="silver")["candidates"][0]
 assert _box4["value"] == 20.0 and _box4["value_tier"] == "B", _box4
 assert _box4["diff"] == 0.0, _box4
-# 수호자의 호의 모루 재계산+문턱 타이밍 보정 v17 = 14.7점.
+# 수호자의 호의 모루 재계산: 조합 모루 6.3점 x 유효 2.2개 = 13.7점.
 _guard = scoring.analyze_screen_text(
     cfg, td, "2-1\n수호자의 호의", stage=2,
     tier="gold")["candidates"][0]
-assert _guard["value"] == 14.7 and _guard["diff"] == -0.3, _guard
+assert _guard["value"] == 13.7 and _guard["diff"] == -1.3, _guard
 assert _guard["value_tier"] == "B" and _guard["estimated"], _guard
 _box2 = scoring.analyze_screen_text(cfg, td, "2-1\n권투 교습",
                                     stage=2, tier="silver")["candidates"][0]
 assert _box2["stage_score"] is None, _box2
-# 별칭 초대격변은 판도라의 상자(3-2 프리즘 34.9점 v17)로 계산한다.
+# 별칭 초대격변은 판도라의 상자(3-2 프리즘 39.9점)로 계산한다.
 _alias = scoring.analyze_screen_text(cfg, td, "3-2\n초대격변",
                                      stage=3, tier="prismatic")
-assert _alias["candidates"][0]["value"] == 34.9, _alias
+assert _alias["candidates"][0]["value"] == 39.9, _alias
 # 확정 점수표에만 있던 이름도 이름만으로 계산한다.
 _new = scoring.analyze_screen_text(cfg, td, "3-2 골드\n4단계 집중",
                                    stage=3, tier="gold")
@@ -420,9 +420,9 @@ print("선택 프리미엄 확률식 테스트 통과")
 
 # 수치화 불가 4개: 점수를 비우지 않고 임시 추정+넓은 범위+신뢰도 낮음.
 for _name, _stage, _tier, _value in (
-        ("치트 코드 III", 2, "prismatic", 19.0),
+        ("치트 코드 III", 2, "prismatic", 23.0),
         ("혼돈의 부름", 4, "prismatic", 57.0),
-        ("치트 코드", 2, "silver", 9.0),
+        ("치트 코드", 2, "silver", 11.0),
         ("약간 신비한 주사위", 2, "silver", 11.0)):
     _c = scoring.analyze_screen_text(
         cfg, td, f"{_stage}-{'1' if _stage == 2 else '2'}\n{_name}",
@@ -447,20 +447,3 @@ assert not any(c["recommended"] for c in _overlap["candidates"]), _overlap
 assert all(c["dominance_unconfirmed"]
            for c in _overlap["candidates"]), _overlap
 print("임시 추정·신뢰도 테스트 통과")
-
-# 상황 가치 v17 + 증강 선택 화면 게이트 (2026-12-20)
-_friend = scoring.analyze_screen_text(cfg, td, "2-1\n친구 만들기", stage=2, tier="prismatic")["candidates"][0]
-assert _friend["value"] == 21.0 and _friend["diff"] == -4.0, _friend
-_lethal = scoring.analyze_screen_text(cfg, td, "2-1\n치명적인 칼날", stage=2, tier="prismatic")["candidates"][0]
-assert _lethal["value"] == 22.4 and _lethal["diff"] == -2.6, _lethal
-assert scoring.permanent_growth_value(cfg, 2) == 12.4
-# 상점 화면 오탐 방지: 특성·챔피언 이름만으로는 후보를 만들지 않는다.
-_shop = "K/DA\n경호대\n신동\n앙코르\n전쟁기계\n3레벨\n경험치 구매 4\n새로고침 2\n하이퍼팝\n비전 마법사\n신속타격대\n직스 1\n비치 팝\n조이 1\nIonic Spark\n럭스 2"
-_shop_r = scoring.analyze_screen_text(cfg, td, _shop, stage=2, tier="silver", require_choice_screen=True)
-assert _shop_r["candidates"] == [] and not _shop_r["choice_screen"], _shop_r
-# 단어 경계를 넘는 이름 오탐 방지 ('마법사 신속' 속 '사신')
-assert not scoring._name_at_token_start("비전 마법사 신속타격대", "사신")
-_choice = "2-1\n친구 만들기\n치명적인 칼날\n계산된 패배"
-_choice_r = scoring.analyze_screen_text(cfg, td, _choice, stage=2, tier="prismatic", require_choice_screen=True)
-assert _choice_r["choice_screen"] and len(_choice_r["candidates"]) == 3, _choice_r
-print("상황 가치·선택 화면 게이트 테스트 통과")
