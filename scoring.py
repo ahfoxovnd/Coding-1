@@ -89,8 +89,19 @@ DEFAULT_CONFIG = {
         "per_trait_pct": {"2": 1.0, "3": 1.5},
         "expected_tier": {"2": 2.5, "3": 3, "4": 3},
         "expected_active_traits": {"2": 6, "3": 7, "4": 8},
-        "scope_factor": 0.75,
+        # 추가분은 팀 전체가 아니라 재즈 챔피언만 받는다. 재즈는
+        # 루시안·바드·갈리오·스미치 4명뿐이고, 증강이 주는
+        # 루시안·갈리오 2명이 기본이라 예상 재즈 인원을 팀
+        # 인원으로 나눈 비율만 반영한다 (인원수는 추정).
+        "expected_jazz_champions": {"2": 2, "3": 3, "4": 3},
+        "expected_team_size": {"2": 6, "3": 7, "4": 8},
         "hp_pct_base_hp": 900,
+    },
+    # 특성 한정 등 일부 챔피언만 받는 스탯: 팀 전체가 아니라
+    # 예상 해당 인원을 팀 인원으로 나눈 비율만 반영한다 (추정).
+    "trait_limited_scope": {
+        "expected_trait_champions": {"2": 3, "3": 4, "4": 5},
+        "expected_team_size": {"2": 6, "3": 7, "4": 8},
     },
     # 탐사 보상: 15골드 + 5단계 챔피언 2명 + 조합 아이템 모루 +
     # 걸작 업그레이드(완성 아이템을 찬란한 아이템으로 업그레이드).
@@ -860,11 +871,42 @@ def _stat_scope(text):
     if ("뒤집개" in t and "프라이팬" in t and
             any(w in t for w in ("보유", "착용", "장착", "아이템이",
                                   "아이템은", "프라이팬이", "프라이팬은"))):
-        return "spatula_pan_holders", "뒤집개/프라이팬 보유자 스탯"
+        return "spatula_pan_holders", "뒤집개/프라이팬 보유자 스탯", None
     if any(w in t for w in ("해당 칸에 있는 챔피언", "챔피언 1명",
                             "한 챔피언", "가장 강한 챔피언")):
-        return "single_champion", "챔피언 1명 스탯"
-    return "team", "팀 전체 스탯"
+        return "single_champion", "챔피언 1명 스탯", 1
+    # 명시된 인원만 받는 경우 (예: 가장 강한 아군 K/DA 챔피언 2명)
+    m = re.search(r"챔피언\s*(\d+)명이", t)
+    if m:
+        return "trait_limited", "일부 챔피언만 받는 스탯", int(m.group(1))
+    if re.search(r"똑같은 챔피언이 정확히\s*(\d+)명", t):
+        m = re.search(r"똑같은 챔피언이 정확히\s*(\d+)명", t)
+        return "trait_limited", "일부 챔피언만 받는 스탯", int(m.group(1))
+    # 특성·단계·아이템 보유·위치 등 일부 챔피언만 받는 제한.
+    # "아군이/아군 챔피언이"처럼 팀 전체인 문구는 제외한다.
+    subset_patterns = (
+        r"해당 특성을 가진 아군",
+        r"아군\s+\S+(?:\s+\S+)?\s*챔피언(?:이|은|들이|에게)",
+        r"아군\s+\S+와\s+\S+가",
+        r"아이템이 없는 챔피언",
+        r"아이템을 장착한 아군 챔피언",
+        r"전방[^.]{0,24}아군 챔피언",
+        r"(?<![가-힣])\S+\s+챔피언(?:이|은|들이)\s+[^.]{0,40}(?:얻|증가)",
+    )
+    for pat in subset_patterns:
+        m = re.search(pat, t)
+        if not m:
+            continue
+        frag = m.group(0)
+        # 팀 전체 표현과, 팀 전체에 더해 특정 단계만 두 배인 경우는 제외
+        if frag.startswith("아군 챔피언") or "아군이 공격력" in t:
+            continue
+        if "1~4단계 챔피언" in t:
+            continue  # 팀 대부분이 받는 효과
+        if "특성을 공유하는 아군" in t:
+            continue  # 모든 챔피언이 받는 효과
+        return "trait_limited", "특성 한정 스탯", None
+    return "team", "팀 전체 스탯", None
 
 
 def _stat_component(text, cfg, stage, tier, round_num):
@@ -874,8 +916,29 @@ def _stat_component(text, cfg, stage, tier, round_num):
     points = _round1(_combat_points(cfg, kwargs))
     if points <= 0:
         return None
-    scope, label = _stat_scope(text)
-    if scope == "team":
+    scope, label, subset_count = _stat_scope(text)
+    if scope == "trait_limited":
+        # 특성 한정 등 일부만 받으면 팀 전체 점수를 그대로 세지 않고
+        # 예상 해당 인원/팀 인원 비율만 반영한다 (추정).
+        model = dict(DEFAULT_CONFIG["trait_limited_scope"])
+        model.update(cfg.get("trait_limited_scope") or {})
+        team = float((model.get("expected_team_size") or {})
+                     .get(str(stage), 7))
+        trait_n = float(subset_count) if subset_count else float(
+            (model.get("expected_trait_champions") or {})
+            .get(str(stage), 4))
+        factor = trait_n / team if team else 0
+        value = _round1(points * factor)
+        comp = {"label": label, "value": value, "gross_value": points,
+                "combat_points": points, "scope": scope,
+                "scope_factor": round(factor, 3),
+                "note": f"특성 한정이라 팀 전체가 아니라 예상 "
+                        f"{trait_n:g}명/팀 {team:g}명만 받음: "
+                        f"{points:g}점 x {factor:.2f} (추정)"}
+        comp = mark_estimated(comp, "특성 한정 인원 비율")
+        comp = _short(comp, f"특성 한정 {trait_n:g}/{team:g}명: "
+                      f"{points:g} × {factor:.2f} = {value:g} (추정)")
+    elif scope == "team":
         comp = {"label": label, "value": points, "gross_value": points,
                 "combat_points": points, "scope": scope,
                 "note": f"팀 전체 스탯 {points:g}점."}
@@ -972,9 +1035,9 @@ def _jazz_multiplier_component(text, cfg, stage):
     2재즈 1%, 3재즈 1.5%씩 준다. 증강은 재즈 챔피언만 이
     보너스를 220% 더 받으므로, 추가분은
     특성당 수치 x 예상 활성 특성 수 x 220%다. 피해 증폭
-    +220%로 읽으면 안 된다. 예상 재즈 단계·활성 특성 수,
-    재즈 챔피언만 받는 범위, 체력% 환산, 특성 조건 확률은
-    (추정)이다.
+    +220%로 읽으면 안 된다. 추가분은 재즈 챔피언만 받으므로
+    예상 재즈 인원/팀 인원 비율을 곱한다. 예상 재즈 단계·활성
+    특성 수, 재즈 인원 비율, 체력% 환산은 (추정)이다.
     """
     m = re.search(r"재즈 특성으로부터 체력 및 피해 증폭을\s*"
                   r"(\d+(?:\.\d+)?)\s*%\s*더", text or "")
@@ -997,9 +1060,15 @@ def _jazz_multiplier_component(text, cfg, stage):
     hp_points = (extra_pct / 100 * float(model.get("hp_pct_base_hp", 900))
                  / s["hp_per_point"])
     raw = _round1(amp_points + hp_points)
-    scope = float(model.get("scope_factor", 0.75))
-    p = (cfg.get("conditional_probability") or {}).get("trait", 0.6)
-    value = _round1(raw * scope * p)
+    # 추가분은 팀 전체가 아니라 재즈 챔피언만 받는다. 루시안·갈리오를
+    # 받으므로 재즈 활성화 자체는 보장돼 특성 조건 확률을 또 곱하지
+    # 않고, 예상 재즈 인원/팀 인원 비율만 반영한다 (인원수는 추정).
+    jazz_n = float((model.get("expected_jazz_champions") or {})
+                   .get(str(stage), 3))
+    team = float((model.get("expected_team_size") or {})
+                 .get(str(stage), 7))
+    scope = jazz_n / team if team else 0
+    value = _round1(raw * scope)
     comp = {"label": "재즈 특성 추가 스탯", "value": value,
             "gross_value": raw, "combat_points": raw,
             "jazz_multiplier": multiplier,
@@ -1007,14 +1076,15 @@ def _jazz_multiplier_component(text, cfg, stage):
             "note": f"재즈 특성당 체력·피해 증폭 {per_trait:g}% x "
                     f"활성 특성 {active:g}개 x {multiplier * 100:g}% "
                     f"추가 = 체력·피해 증폭 +{extra_pct:g}%. "
-                    f"스탯 {raw:g}점에 재즈 챔피언 범위 {scope:g}와 "
-                    f"특성 조건 확률 {p * 100:g}%를 곱함 (추정)"}
-    comp = mark_estimated(comp, "예상 활성 특성 수·재즈 챔피언 범위·"
-                                "체력% 환산·특성 조건 확률")
+                    f"추가분은 재즈 챔피언만 받으므로 스탯 {raw:g}점에 "
+                    f"재즈 {jazz_n:g}명/팀 {team:g}명 비율 {scope:.2f}를 "
+                    f"곱함 (추정)"}
+    comp = mark_estimated(comp, "예상 활성 특성 수·재즈 인원 비율·"
+                                "체력% 환산")
     comp = _short(comp, f"재즈 추가: 특성 {active:g}개 × {per_trait:g}% "
                   f"× {multiplier * 100:g}% = +{extra_pct:g}% (추정)")
-    comp = _short(comp, f"재즈 챔피언만·조건: {raw:g} × {scope:g} × "
-                  f"{p * 100:g}% = {value:g} (추정)")
+    comp = _short(comp, f"재즈 {jazz_n:g}/{team:g}명만: {raw:g} × "
+                  f"{scope:.2f} = {value:g} (추정)")
     return comp
 
 

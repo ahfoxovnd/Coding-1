@@ -216,21 +216,33 @@ assert _urf_stat["value"] == 33, _urf_stat
 
 # 이거나 들어봐: 220%는 피해 증폭 +220%가 아니라 재즈 특성 보너스
 # (활성 특성 하나당 체력·피해 증폭 2재즈 1%, 3재즈 1.5%)의 배율이다.
-# 2-1: 특성 6개 x 1.25% x 220% = +16.5%, 스탯 26.4점 x 재즈 챔피언
-# 범위 0.75 x 특성 조건 확률 60%(추정) = 11.9점 + 루시안 2단계·
-# 갈리오 3단계 5점 = 16.9점 (골드 기준 15점).
+# 2-1: 특성 6개 x 1.25% x 220% = +16.5%, 스탯 26.4점. 추가분은
+# 재즈 챔피언만 받으므로 재즈 2명/팀 6명 비율(추정)만 반영해
+# 8.8점 + 루시안 2단계·갈리오 3단계 5점 = 13.8점 (골드 기준 15점).
 assert scoring._stat_kwargs(
     "체력 및 피해 증폭을 220% 더 얻습니다") == {}
 _jazz = scoring.analyze_screen_text(cfg, td, "2-1\n이거나 들어봐",
                                     stage=2, tier="gold")
 _jazz = _jazz["candidates"][0]
-assert _jazz["value"] == 16.9 and _jazz["avg"] == 15, _jazz
-assert _jazz["diff"] == 1.9 and _jazz["estimated"], _jazz
-assert [b["value"] for b in _jazz["breakdown"]] == [5, 11.9], _jazz
+assert _jazz["value"] == 13.8 and _jazz["avg"] == 15, _jazz
+assert _jazz["diff"] == -1.2 and _jazz["estimated"], _jazz
+assert [b["value"] for b in _jazz["breakdown"]] == [5, 8.8], _jazz
 _jazz3 = scoring.analyze_screen_text(cfg, td, "3-2\n이거나 들어봐",
                                      stage=3, tier="gold")
-assert _jazz3["candidates"][0]["value"] == 21.7, _jazz3
+assert _jazz3["candidates"][0]["value"] == 20.9, _jazz3
 assert _jazz3["candidates"][0]["avg"] == 21, _jazz3
+
+# 특성 한정 스탯은 팀 전체가 아니라 예상 해당 인원/팀 인원만 반영한다.
+# 밤새도록 락: 락 챔피언만 공격력·주문력 10%라 원점수 10점에
+# 2스테이지 예상 3명/팀 6명(추정)을 곱해 5점이다.
+_rock = scoring.analyze_screen_text(cfg, td, "2-1\n밤새도록 락",
+                                    stage=2, tier="gold")["candidates"][0]
+assert _rock["value"] == 5.0 and _rock["estimated"], _rock
+assert _rock["breakdown"][0]["scope"] == "trait_limited", _rock
+# 팀 전체 스탯(영원한 브론즈)은 특성 한정으로 깎지 않는다.
+_bronze = scoring.analyze_screen_text(cfg, td, "2-1\n영원한 브론즈",
+                                      stage=2, tier="silver")["candidates"][0]
+assert _bronze["breakdown"][0]["scope"] == "team", _bronze
 
 # 탐사: 33골드는 골드 손실이 아니라 잃어야 하는 챔피언 가치다.
 # 보상 15골드+5단계 2명+조합 모루+걸작 업그레이드 = 45점(2-1 기준),
