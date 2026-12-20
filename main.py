@@ -18,6 +18,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import scoring
+import updater
 
 cfg = scoring.load_config()
 tier_data = scoring.load_tier_data()
@@ -100,6 +101,7 @@ class App(tk.Tk):
         self.refresh()
         self.after(300, self._tick)
         self.after(200, self._poll_queue)
+        threading.Thread(target=self._check_updates, daemon=True).start()
 
     def _build(self):
         top = ttk.Frame(self, padding=8)
@@ -146,8 +148,27 @@ class App(tk.Tk):
         self.manual_value = ttk.Entry(manual, width=8)
         self.manual_value.pack(side="left", padx=4)
         ttk.Button(manual, text="판단", command=self.manual).pack(side="left")
-        ttk.Label(self, text="계수는 config.json, 메타 티어는 tier_data.json에서 수정",
+        ttk.Label(self, text="패치 수치·티어는 patch_data.json 하나만 바꾸면 반영됨 · 자동 업데이트 켜짐",
                   foreground="gray").pack(anchor="w", padx=8)
+
+    def _check_updates(self):
+        """켤 때 패치 데이터와 새 버전을 확인한다 (실패하면 조용히 넘어감)."""
+        global cfg, tier_data
+        try:
+            changed, msg = updater.check_patch_data()
+            if changed:
+                cfg = scoring.load_config()
+                tier_data = scoring.load_tier_data()
+                self.after(0, lambda: (self.refresh(),
+                                       self.status.config(text=msg)))
+            tag, url = updater.check_release()
+            if tag and url:
+                self.after(0, lambda: self.status.config(
+                    text=f"새 버전 {tag} 받는 중…"))
+                if updater.download_and_apply(tag, url):
+                    self.after(0, self.destroy)
+        except Exception:
+            pass
 
     def refresh(self):
         a = scoring.averages(cfg, self.stage.get(), self.tier.get())

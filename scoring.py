@@ -37,8 +37,39 @@ DEFAULT_CONFIG = {
 }
 
 
+def _app_dir():
+    import sys
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def load_patch_data(path=None):
+    """패치 수치·티어를 담은 단일 데이터 파일 patch_data.json을 읽는다.
+
+    exe 옆 파일이 우선이라, 이 파일만 바꾸면(또는 자동 업데이트가
+    교체하면) 다음 실행·재읽기부터 새 패치 기준으로 계산한다.
+    """
+    for cand in ([path] if path else
+                 [os.path.join(_app_dir(), "patch_data.json"),
+                  os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "patch_data.json")]):
+        if cand and os.path.exists(cand):
+            with open(cand, encoding="utf-8") as f:
+                return json.load(f)
+    return {}
+
+
 def load_config(path=None):
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    patch = load_patch_data().get("config")
+    if isinstance(patch, dict):
+        for k, v in patch.items():
+            if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                cfg[k].update(v)
+            else:
+                cfg[k] = v
+        return cfg
     path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "config.json")
     if os.path.exists(path):
@@ -218,6 +249,9 @@ def evaluate_offer(cfg, stage, tier, offer):
 # 목록에 없는 이름은 메타 티어 미확인으로 표시한다.
 
 def load_tier_data(path=None):
+    patch = load_patch_data().get("tier_data")
+    if isinstance(patch, dict) and patch:
+        return patch
     path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "tier_data.json")
     if not os.path.exists(path):
