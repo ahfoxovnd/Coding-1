@@ -94,7 +94,7 @@ $tessExeHash = (Get-FileHash -LiteralPath "package\tesseract\tesseract.exe" -Alg
 $korHash = (Get-FileHash -LiteralPath $kor -Algorithm SHA256).Hash.ToLowerInvariant()
 $sha = [System.Security.Cryptography.SHA256]::Create()
 try {
-    $tessBytes = [System.Text.Encoding]::UTF8.GetBytes("$tessExeHash:$korHash")
+    $tessBytes = [System.Text.Encoding]::UTF8.GetBytes(("{0}:{1}" -f $tessExeHash, $korHash))
     $tessHash = [System.BitConverter]::ToString($sha.ComputeHash($tessBytes)).Replace("-", "").ToLowerInvariant()
 } finally {
     $sha.Dispose()
