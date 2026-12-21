@@ -1147,6 +1147,29 @@ def _stat_kwargs(text):
                  ("마법 저항력", "mr"), ("마나 재생", "mana_regen")]
     kwargs = {}
     for word, key in stat_keys:
+        # 체력은 고정 체력과 최대 체력 배율이 함께 적힐 수 있다
+        # (거대하고 강력한: 체력 225, 최대 체력 1.1). 첫 수치만
+        # 읽으면 배율이 누락되므로 체력만 복수 표기를 합산한다.
+        # % 체력은 기본+고정 체력 총합에 곱해진다.
+        if key == "hp":
+            flat = 0.0
+            mult_pct = 0.0
+            # '체력이 50% 아래' 같은 문턱 표기는 배율이 아니므로
+            # 목적격(을/를) 표기만 센다.
+            for m in re.finditer(
+                    re.escape(word) +
+                    r"(?:을|를)\s*(\+?\d+(?:\.\d+)?)(\s*%)?",
+                    text or ""):
+                value = float(m.group(1))
+                if not m.group(2) and 1 < value < 2 and "." in m.group(1):
+                    mult_pct += (value - 1) * 100
+                elif m.group(2):
+                    mult_pct += value
+                else:
+                    flat += value
+            if flat or mult_pct:
+                kwargs[key] = flat + (900 + flat) * mult_pct / 100
+            continue
         m = re.search(re.escape(word) + r"(?:을|를|이|가)?\s*(\+?\d+(?:\.\d+)?)(\s*%)?",
                       text or "")
         if m:
@@ -1272,6 +1295,10 @@ def _stat_component(text, cfg, stage, tier, round_num):
         _scale(2, "전방 아군 수·후방 범위 추정")
     if "인접한 아군에게" in t and "중첩" in t:
         _scale(2, "인접 아군 수 추정")
+    if "체력이 50% 아래일 때 두 배" in t:
+        # 체력 절반 아래 시간 비율 40% 추정: 평균 1.4배.
+        # 문턱 50%를 체력 +50으로 세면 안 된다.
+        _scale(1.4, "체력 절반 아래 두 배 시간 비율 추정")
     if "커지거나 작아집니다" in t:
         # 커진 유닛과 작아진 유닛 스탯을 합산하면 안 되고
         # 무작위 한쪽 평균으로 센다.
@@ -1392,6 +1419,13 @@ def _stat_component(text, cfg, stage, tier, round_num):
                              f"차감 (추정)")
             comp = mark_estimated(comp, "이동 제약 손실 비율")
             comp = _short(comp, f"이동 제약: -{penalty:g} (추정)")
+    m_mana = re.search(r"마나를\s*(\d+)\s*얻", text or "")
+    if m_mana:
+        # 고정 마나: 마나 10당 1점 (추정, 전수 확인 합의 계수).
+        mana_pts = _round1(float(m_mana.group(1)) * 0.1)
+        comp["value"] = _round1(comp["value"] + mana_pts)
+        comp = mark_estimated(comp, "고정 마나 환산")
+        comp["note"] += f" 고정 마나 {m_mana.group(1)} 환산 +{mana_pts:g}점 (추정)."
     if scale_notes:
         comp = mark_estimated(comp, "·".join(scale_notes))
         comp["note"] = (comp.get("note", "")
@@ -2017,15 +2051,39 @@ def parse_components(text, cfg, stage, tier, round_num=None):
                 handled_clauses.add(clause)
     # 치명타·정밀 (보석 연꽃): 치명타 확률은 피해 증폭으로
     # 그대로 읽지 않고 절반으로 환산한다 (추정).
-    m_crit = re.search(r"치명타 확률\s*(\d+(?:\.\d+)?)%", t)
+    m_crit = re.search(r"치명타 확률(?:을|를)?\s*(\d+(?:\.\d+)?)%", t)
     if m_crit and "정밀" in t:
         skip_stat = True
         crit = float(m_crit.group(1))
         m_cdmg = re.search(r"치명타 피해량\s*(\d+(?:\.\d+)?)%", t)
         cdmg = float(m_cdmg.group(1)) if m_cdmg else 0
         comps.append(_est_comp(
-            "치명타·정밀 스탯", crit * 0.5 + cdmg * 0.3 + 5,
+            "치명타·정밀 스탯",
+            crit * 0.5 + cdmg * 0.3 + 5
+            + (0.9 if "추가 정밀" in t else 0),
             "치명타 환산·정밀 가치 (추정)"))
+    elif m_crit:
+        # 정밀 없는 치명타 확률(치명타 룬+)도 같은 환산으로 센다.
+        comps.append(_est_comp(
+            "치명타 확률 스탯", float(m_crit.group(1)) * 0.5,
+            "치명타 환산 (추정)"))
+    # 환산이 애매해 빠져 있던 항목 (전수 확인, 전부 추정):
+    # 이동 속도·주사위 행운·돌진은 각 +0.5점, 상대 정보와
+    # 같은 특성 조건부 피해 증폭 증가분은 확률로 환산한다.
+    if "이동 속도가 증가" in t:
+        comps.append(_est_comp(
+            "이동 속도", 0.5, "이동 속도 가치 (추정)"))
+    if "행운이 깃듭니다" in t:
+        comps.append(_est_comp(
+            "주사위·동전 행운", 0.5,
+            "행운 크기 미확인 (추정)"))
+    if "다음 대상에게 돌진" in t:
+        comps.append(_est_comp(
+            "돌진", 0.5, "돌진 위치 가치 (추정)"))
+    if "다음에 싸울 상대를 알 수 있습니다" in t:
+        comps.append(_est_comp(
+            "상대 정보·조건부 증폭", 2.6,
+            "정보 0.5 + 증폭 증가분 7% x 확률 30% (추정)"))
     # 피해 흡혈·보호막 (천상의 축복)
     m_vamp = re.search(r"피해 흡혈을\s*(\d+(?:\.\d+)?)%", t)
     if m_vamp:

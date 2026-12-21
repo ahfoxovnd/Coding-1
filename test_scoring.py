@@ -352,7 +352,7 @@ assert _name_only["candidates"][0]["calculation"]["methods"], _name_only
 print("전체 증강 데이터 테스트 통과")
 
 # 등장 라운드별 확정 점수표(2026-12-20, patch_data data_version 16)
-assert scoring.load_patch_data()["data_version"] == 19
+assert scoring.load_patch_data()["data_version"] == 20
 _stage_scores = scoring.augment_stage_score_entries()
 assert len(_stage_scores) == 500, len(_stage_scores)
 assert sum(1 for e in _stage_scores if e.get("recalculated")) == 60
@@ -673,3 +673,29 @@ try:
 finally:
     _updater.BUILD_VERSION = _old_build
 print("실행 처음 패처·해시 검증·롤백 테스트 통과")
+
+# 환산 누락 전수 확인(2026-12-21): 최대 체력 배율·치명타·고정 마나
+assert abs(scoring._stat_kwargs(
+    "아군의 크기가 커져 체력을 225, 최대 체력을 1.1 얻습니다.")["hp"]
+    - 337.5) < 0.01
+assert "hp" not in scoring._stat_kwargs(
+    "체력이 50% 아래로 떨어지면 방어력을 40 얻습니다.")
+assert _audit_value("거대하고 강력한", 3, "prismatic")["value"] == 22.5
+assert _audit_value("거대하고 강력한", 4, "prismatic")["value"] == 22.5
+assert _parsed("거대하고 강력한", 3, "prismatic")["value"] == 22.5
+assert _audit_value("치명타 룬+", 2, "silver")["value"] == 14.5
+assert _audit_value("치명타 룬+", 2, "silver")["estimated"]
+assert _parsed("치명타 룬+", 2, "silver")["value"] == 14.5
+assert _audit_value("엄청나게 이로운 효과!", 3, "gold")["value"] == 13.3
+assert _audit_value("엄청나게 이로운 효과!", 3, "gold")["estimated"]
+assert _parsed("엄청나게 이로운 효과!", 3, "gold")["estimated"]
+print("환산 누락 전수 확인 테스트 통과")
+
+assert _parsed("엄청나게 이로운 효과!", 3, "gold")["value"] == 13.3
+assert _audit_value("전사 출격 II", 3, "gold")["value"] == 14.9
+assert _parsed("전사 출격 II", 3, "gold")["value"] == 14.9
+assert _audit_value("보석 연꽃", 3, "gold")["value"] == 13.4
+assert _parsed("보석 연꽃", 3, "gold")["value"] == 13.4
+assert _audit_value("사기 주사위", 2, "silver")["value"] == 4.5
+assert _audit_value("도전자의 은총", 3, "gold")["value"] == 14.5
+print("환산 누락 확장 반영 테스트 통과")
