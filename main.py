@@ -13,6 +13,14 @@
 """
 import queue
 import threading
+
+try:
+    # 화면 배율(125%·150%)에서도 캡처 좌표와 배지 좌표가 어긋나지 않게
+    # 프로세스를 DPI 인식 상태로 만든다 (Windows 전용, 실패해도 무시).
+    import ctypes as _ctypes
+    _ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception:
+    pass
 import time
 import tkinter as tk
 from tkinter import ttk
@@ -111,11 +119,11 @@ def ocr_screen():
         import mss
         from PIL import Image
     except ImportError:
-        return None, "mss, Pillow 설치 필요: pip install -r requirements.txt", []
+        return None, "mss, Pillow 설치 필요: pip install -r requirements.txt", [], []
     try:
         import pytesseract
     except ImportError:
-        return None, "pytesseract와 Tesseract OCR 프로그램 설치 필요", []
+        return None, "pytesseract와 Tesseract OCR 프로그램 설치 필요", [], []
     # exe 옆에 동봉된 Tesseract 우선, 없으면 Windows 기본 설치 경로
     import os
     import sys
@@ -131,7 +139,10 @@ def ocr_screen():
             break
     region = cfg.get("scan_region", {})
     with mss.mss() as sct:
-        mon = sct.monitors[1]
+        # 게임이 주 모니터가 아닌 큰 모니터에 떠 있어도 잡히게
+        # 가장 큰 모니터를 캡처한다.
+        mon = max(sct.monitors[1:],
+                  key=lambda m: m["width"] * m["height"])
         box = {
             "left": mon["left"] + int(mon["width"] * region.get("left", 0)),
             "top": mon["top"] + int(mon["height"] * region.get("top", 0)),
@@ -159,6 +170,7 @@ def ocr_screen():
         from PIL import ImageOps
         orig = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
         extra = []
+        card_texts = []
         # orig는 scan_region만큼 잘린 화면이라 전체 화면 비율을 변환한다.
         _rl, _rt = region.get("left", 0), region.get("top", 0)
         _rw = region.get("right", 1) - _rl
@@ -176,12 +188,33 @@ def ocr_screen():
             card_text = pytesseract.image_to_string(
                 crop, lang="kor+eng",
                 config=(config + " --psm 6").strip())
+            # 제목 띠만 따로 잘라 한 줄 모드(psm 7)로 다시 읽는다.
+            # 카드 전체를 한 번에 읽으면 아이콘·테두리 때문에 제목 줄이
+            # 설명과 붙거나 통째로 빠지는 일이 잦다.
+            title_crop = orig.crop((
+                int(orig.width * (cx - 0.105 - _rl) / _rw),
+                int(orig.height * (0.435 - _rt) / _rh),
+                int(orig.width * (cx + 0.105 - _rl) / _rw),
+                int(orig.height * (0.525 - _rt) / _rh))).convert("L")
+            title_crop = title_crop.resize(
+                (title_crop.width * 3, title_crop.height * 3))
+            title_lines = []
+            for variant in (ImageOps.invert(title_crop).point(
+                                lambda px: 255 if px > 140 else 0),
+                            title_crop):
+                t = pytesseract.image_to_string(
+                    variant, lang="kor+eng",
+                    config=(config + " --psm 7").strip()).strip()
+                if t and t not in title_lines:
+                    title_lines.append(t)
+            card_text = "\n".join(title_lines + [card_text.strip()])
+            card_texts.append(card_text)
             if card_text.strip():
                 extra.append(card_text.strip())
         if extra:
             text = "\n".join(extra) + "\n" + text
     except Exception as e:  # Tesseract 실행 파일 없음 등
-        return None, f"OCR 실패: {e}", []
+        return None, f"OCR 실패: {e}", [], []
     # 카드 테두리·아이콘 색상 표본 (등급 판정 보조: 실버 회색/골드 노랑/프리즘 보라 등)
     samples = []
     try:
@@ -194,7 +227,7 @@ def ocr_screen():
                      min(orig.height - 1, int(orig.height * fy)))))
     except Exception:
         samples = []
-    return text, None, samples
+    return text, None, samples, card_texts
 
 
 class BadgeOverlay(tk.Toplevel):
@@ -252,11 +285,12 @@ class BadgeOverlay(tk.Toplevel):
         if not candidates:
             self.withdraw()
             return
-        # 배지는 증강 카드 3장이 다 확인될 때만 카드 위치에 붙인다.
-        # 후보가 1~2개뿐이면 어느 카드인지 알 수 없어 엉뚱한 위치에
-        # 뜨므로 배지는 숨기고 팝업으로만 보여준다.
-        if len(candidates) != 3 or any(not c.get("name")
-                                       for c in candidates):
+        # 카드 자리(slot)를 아는 후보는 1~2개만 읽혀도 그 자리에
+        # 배지를 붙인다. 자리를 모르는 후보는 3장이 다 확인될 때만
+        # 순서대로 붙이고, 아니면 엉뚱한 위치를 피해 숨긴다.
+        if any(c.get("slot") is None for c in candidates) and (
+                len(candidates) != 3
+                or any(not c.get("name") for c in candidates)):
             self.withdraw()
             return
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
@@ -264,7 +298,8 @@ class BadgeOverlay(tk.Toplevel):
         centers = cfg.get("badge_center_xs") or self.CARD_CENTERS
         top = int(sh * float(cfg.get("badge_top_y", self.BADGE_TOP)))
         for i, cand in enumerate(candidates[:3]):
-            cx = int(sw * centers[i])
+            slot = cand.get("slot")
+            cx = int(sw * centers[slot if slot is not None else i])
             rec = bool(cand.get("recommended"))
             # 배지에는 증강 이름 없이 점수와 티어만 표시한다.
             # 이름은 오른쪽 팝업에서 확인한다.
@@ -576,22 +611,37 @@ class App(tk.Tk):
         stage, tier = self.stage.get(), self.tier.get()
 
         def work():
-            text, err, samples = ocr_screen()
-            self._queue.put((text, err, stage, tier, samples))
+            text, err, samples, card_texts = ocr_screen()
+            self._queue.put((text, err, stage, tier, samples, card_texts))
 
         threading.Thread(target=work, daemon=True).start()
 
     def _poll_queue(self):
         try:
             while True:
-                text, err, stage, tier, samples = self._queue.get_nowait()
+                (text, err, stage, tier, samples,
+                 card_texts) = self._queue.get_nowait()
                 self._scanning = False
-                self._handle_scan(text, err, stage, tier, samples)
+                self._handle_scan(text, err, stage, tier, samples,
+                                  card_texts)
         except queue.Empty:
             pass
         self.after(200, self._poll_queue)
 
-    def _handle_scan(self, text, err, stage, tier, samples=None):
+    def _handle_scan(self, text, err, stage, tier, samples=None,
+                     card_texts=None):
+        # 인식이 안 될 때 원인을 볼 수 있게 마지막 OCR 글자를 남긴다.
+        try:
+            import os
+            import sys
+            with open(os.path.join(
+                    os.path.dirname(os.path.abspath(sys.executable)),
+                    "ocr_debug.txt"), "w", encoding="utf-8") as f:
+                f.write(f"err={err}\n--- card_texts ---\n"
+                        + "\n===\n".join(card_texts or [])
+                        + "\n--- full ---\n" + (text or ""))
+        except Exception:
+            pass
         now = time.strftime("%H:%M:%S")
         if err:
             self._miss_count += 1
@@ -606,7 +656,8 @@ class App(tk.Tk):
             return
         result = scoring.analyze_screen_text(
             cfg, tier_data, text, stage=stage, tier=tier,
-            color_samples=samples, require_choice_screen=True)
+            color_samples=samples, require_choice_screen=True,
+            card_texts=card_texts)
         # 화면에서 스테이지·등급을 읽었으면 표시도 맞춘다
         if result["stage"] != self.stage.get():
             self.stage.set(result["stage"])
@@ -616,22 +667,26 @@ class App(tk.Tk):
         # 점수 흔들림 방지: 같은 후보 구성이 2회 연속 읽힐 때만
         # 표시를 바꾼다. OCR이 한 번 흔들려도 점수가 바뀌지 않는다.
         _sig = (result["stage"], result["tier"], tuple(
-            (c.get("name"), c.get("value")) for c in result["candidates"]))
+            c.get("name") for c in result["candidates"]))
         if result["candidates"] and _sig != self._stable_sig:
-            if _sig == self._pending_sig:
-                self._pending_count += 1
+            if self._stable_sig is None:
+                # 첫 인식은 바로 표시한다. OCR이 두 읽기를 번갈아
+                # 내놓으면 2회 연속 조건을 영영 못 채워 아무것도
+                # 안 뜨는 일이 있었다.
+                self._stable_sig = _sig
+                self._pending_sig = None
+                self._pending_count = 0
             else:
-                self._pending_sig = _sig
-                self._pending_count = 1
-            if self._pending_count < 2 and self._stable_sig is not None:
-                return
-            if self._pending_count < 2:
-                # 첫 인식도 한 번 더 확인한 뒤 표시한다.
-                self.status.config(text=f"{now} 인식 확인 중")
-                return
-            self._stable_sig = _sig
-            self._pending_sig = None
-            self._pending_count = 0
+                if _sig == self._pending_sig:
+                    self._pending_count += 1
+                else:
+                    self._pending_sig = _sig
+                    self._pending_count = 1
+                if self._pending_count < 2:
+                    return
+                self._stable_sig = _sig
+                self._pending_sig = None
+                self._pending_count = 0
         if result["candidates"]:
             self._miss_count = 0
 
@@ -647,7 +702,15 @@ class App(tk.Tk):
                 text=f"{now} 후보·아이템을 못 찾음 (증강 선택/아이템 설명이 "
                      f"뜨면 자동 표시, 인식 정확도 미확인)")
             return
-        self.status.config(text=f"{now} 자동 인식 완료 (정확도 미확인, 문구 확인 필요)")
+        self.status.config(
+            text=f"{now} 후보 {len(result['candidates'])}개 인식 "
+                 f"(정확도 미확인, 문구 확인 필요)")
+        if (result["candidates"] and self._collapsed and any(
+                c.get("slot") is None for c in result["candidates"])
+                and len(result["candidates"]) != 3):
+            # 배지를 붙일 자리를 모르면 접힌 팝업으로는 아무것도
+            # 안 보이므로 팝업을 펼쳐 결과를 보여준다.
+            self.toggle_collapse()
         # 카드 하단 배지는 팝업 접힘 여부와 관계없이 계속 표시한다.
         self._last_candidates = result["candidates"]
         self.badges.show_candidates(result["candidates"])

@@ -508,3 +508,22 @@ assert _parsed_double["value"] == 19.9, _parsed_double
 _parsed_epic = _parsed("서사적 새로고침", 3, "gold")
 assert _parsed_epic["value"] == 24.0, _parsed_epic
 print("초반 약함·후반 강함 v19 테스트 통과")
+
+# 인식 실패 수정 (2026-12-21): 라운드 표기를 못 읽어도 제목 2개면 선택 화면,
+# 카드 자리(slot)를 알면 2장만 읽혀도 그 자리에 배지를 붙인다.
+_two = scoring.analyze_screen_text(
+    cfg, td, "끈질긴 연구\n투자 전략", stage=2, tier="gold",
+    require_choice_screen=True)
+assert _two["choice_screen"] and len(_two["candidates"]) == 2, _two
+_slot = scoring.analyze_screen_text(
+    cfg, td, "하나 선택\n재빠른 더블 킬\n투자 전략", stage=2, tier="gold",
+    require_choice_screen=True,
+    card_texts=["", "재빠른 더블 킬", "투자 전략"])
+assert _slot["choice_screen"], _slot
+assert [(c["name"], c["slot"]) for c in _slot["candidates"]] == [
+    ("재빠른 더블 킬", 1), ("투자 전략", 2)], _slot
+_shop2 = scoring.analyze_screen_text(
+    cfg, td, _shop, stage=2, tier="silver", require_choice_screen=True,
+    card_texts=["경호대", "신동", "전쟁기계"])
+assert _shop2["candidates"] == [] and not _shop2["choice_screen"], _shop2
+print("인식 게이트·카드 자리 테스트 통과")

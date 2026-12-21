@@ -3007,11 +3007,14 @@ def is_augment_choice_screen(text, lines, known, round_num=None,
     '하나 선택' 머리글과 제목 1개 이상이 함께 보여야 한다.
     """
     names = title_augment_names(lines, known)
-    if len(names) >= 3:
+    # 카드 제목이 2개 이상 줄 맨 앞에서 읽히면 선택 화면으로 본다.
+    # 라운드 표기(2-1 등)는 OCR이 자주 놓쳐서 필수 조건으로 두면
+    # 선택 화면인데도 후보가 0개가 된다. 상점 화면의 특성·챔피언
+    # 이름은 증강 이름과 달라 제목 2개가 잡히지 않는다.
+    if len(names) >= 2:
         return True
-    if len(names) >= 2 and (offer_round or round_num in (1, 2)):
-        return True
-    if names and "하나선택" in _norm(text):
+    # '하나 선택' 머리글은 한 글자 오인식이 잦아 느슨하게 본다.
+    if names and re.search(r"하나.{0,2}선택", _norm(text)):
         return True
     return False
 
@@ -3045,7 +3048,7 @@ def carousel_priority_value(cfg, carousels=3, prob_gain=0.25,
 
 
 def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samples=None,
-                        require_choice_screen=False):
+                        require_choice_screen=False, card_texts=None):
     """OCR 전체 글자를 후보 3개 + 아이템 목록으로 분석한다.
 
     반환 dict:
@@ -3082,6 +3085,18 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
     _offer_round = (stage, round_num) in ((2, 1), (3, 2), (4, 2))
     choice_screen = is_augment_choice_screen(
         text, lines, known, round_num=round_num, offer_round=_offer_round)
+    # 카드 영역별로 따로 읽은 글자가 있으면 어느 카드인지(자리)를 안다.
+    # 3장이 다 안 읽혀도 읽힌 카드 자리에 배지를 붙일 수 있다.
+    slot_names = []
+    for card_text in (card_texts or []):
+        card_lines = [ln.strip() for ln in (card_text or "").splitlines()
+                      if ln.strip()]
+        titles = title_augment_names(card_lines, known)
+        slot_names.append(titles[0] if titles else None)
+    if sum(1 for n in slot_names if n) >= 2:
+        choice_screen = True
+    elif any(slot_names) and re.search(r"하나.{0,2}선택", _norm(text)):
+        choice_screen = True
     if require_choice_screen and not choice_screen:
         return {"stage": stage, "round": round_num, "tier": tier,
                 "candidates": [], "items": [],
@@ -3254,7 +3269,11 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
     # 후보 순서를 카드 제목 줄이 읽힌 순서로 맞춘다. OCR 블록
     # 순서가 흔들려 배지 위치가 서로 바뀌는 것을 막는다.
     _order = {n: i for i, n in enumerate(title_augment_names(lines, known))}
-    candidates.sort(key=lambda c: _order.get(c.get("name"), 99))
+    for c in candidates:
+        c["slot"] = (slot_names.index(c["name"])
+                     if c.get("name") in slot_names else None)
+    candidates.sort(key=lambda c: (c["slot"] if c.get("slot") is not None
+                                   else _order.get(c.get("name"), 99)))
     scored = [c for c in candidates if c["ratio"] is not None]
     if scored:
         top = max(scored, key=lambda c: c["ratio"])
