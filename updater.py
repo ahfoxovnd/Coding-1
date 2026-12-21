@@ -1,28 +1,45 @@
-"""자동 업데이트: 켤 때 GitHub Release 새 버전을 확인해 스스로 받아 바꾼다.
+"""실행 처음 패치 확인과 자동 교체.
 
-- 프로그램 버전: exe 옆 version.txt (빌드 때 워크플로가 기록, 없으면 build-2)
-- 새 버전이면 Release zip을 받아 풀고, 도우미 배치 파일이 이 프로그램을
-  종료한 뒤 exe·tesseract를 덮어쓰고 다시 실행한다. 사용자는 zip을 다시
-  받을 필요가 없다.
-- 패치 수치·티어 데이터(patch_data.json)는 브랜치에서 따로 확인해,
-  data_version이 더 크면 exe 옆 파일만 교체한다 (exe 재빌드 불필요).
-네트워크가 안 되면 조용히 넘어간다.
+게임 런처처럼 오버레이/OCR을 시작하기 전에 최신 릴리스를 확인한다.
+- 현재 빌드는 exe 안에 내장된 build_info.BUILD_VERSION이 기준이다.
+  version.txt는 표시용 기록일 뿐이라, 옛 업데이터가 version.txt만
+  최신으로 잘못 적어 둔 설치본도 새 패처가 한 번 들어가면 다음부터
+  실제 exe 기준으로 다시 패치를 받는다.
+- Release zip은 GitHub 자산 digest(SHA-256)로 검증한 뒤에만 푼다.
+- 교체는 내려받은 새 exe가 --apply-update 도우미로 실행돼 맡는다.
+  본 exe 종료와 파일 잠금 해제를 기다리고, 백업 후 교체하며,
+  실패하면 옛 파일로 되돌리고 옛 버전을 다시 켠다.
+- 확인·다운로드·교체 결과는 update_log.txt에 매번 남긴다.
+네트워크가 안 되면 기존 버전으로 실행하고 다음 실행 때 다시 시도한다.
 """
+import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
+from datetime import datetime
+
+try:
+    from build_info import BUILD_VERSION
+except Exception:  # 개발 환경에서 build_info가 없을 때
+    BUILD_VERSION = "build-dev"
 
 REPO = "ahfoxovnd/Coding-1"
 BRANCH = "tft-augment-overlay-build"
 RELEASE_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 PATCH_DATA_URL = (f"https://raw.githubusercontent.com/{REPO}/{BRANCH}"
                   "/patch_data.json")
-DEFAULT_VERSION = "build-2"
-TIMEOUT = 15
+EXE_NAME = "TFT-Augment-Overlay.exe"
+CHECK_TIMEOUT = 3
+PATCH_DATA_TIMEOUT = 2
+DOWNLOAD_TIMEOUT = 120
+LAST_ERROR = None
+_MUTEX_HANDLE = None
 
 
 def app_dir():
@@ -31,13 +48,10 @@ def app_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
-def current_version():
-    try:
-        with open(os.path.join(app_dir(), "version.txt"),
-                  encoding="utf-8") as f:
-            return f.read().strip() or DEFAULT_VERSION
-    except OSError:
-        return DEFAULT_VERSION
+def exe_path():
+    if getattr(sys, "frozen", False):
+        return os.path.abspath(sys.executable)
+    return os.path.join(app_dir(), EXE_NAME)
 
 
 def _num(tag):
@@ -45,25 +59,100 @@ def _num(tag):
     return int(m.group(1)) if m else -1
 
 
-def _get_json(url):
+def embedded_version():
+    return str(BUILD_VERSION or "build-dev")
+
+
+def current_version(base=None):
+    """실제 exe의 빌드. 내장 값이 있으면 version.txt를 보지 않는다."""
+    embedded = embedded_version()
+    if _num(embedded) >= 0:
+        return embedded
+    # 개발 실행(build-dev)일 때만 옆 파일로 표시 버전을 정한다.
+    try:
+        with open(os.path.join(base or app_dir(), "version.txt"),
+                  encoding="utf-8") as f:
+            return f.read().strip() or embedded
+    except OSError:
+        return embedded
+
+
+def log(message, base=None):
+    """패치 결과를 update_log.txt에 남긴다. 실패해도 실행을 막지 않는다."""
+    try:
+        path = os.path.join(base or app_dir(), "update_log.txt")
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"[{stamp}] current={current_version(base)} "
+                    f"exe={exe_path()} {message}\n")
+    except Exception:
+        pass
+
+
+def acquire_single_instance():
+    """Windows에서 오버레이가 두 개 떠서 패치 교체를 막지 않게 한다."""
+    global _MUTEX_HANDLE
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(
+            None, False, "TFT-Augment-Overlay-single-instance")
+        if not handle:
+            return True
+        _MUTEX_HANDLE = handle
+        # ERROR_ALREADY_EXISTS = 183
+        return kernel32.GetLastError() != 183
+    except Exception:
+        return True
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(1 << 20)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_sha256(path, expected):
+    expected = str(expected or "").strip().lower()
+    if expected.startswith("sha256:"):
+        expected = expected.split(":", 1)[1]
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("SHA-256 검증값이 없어 패치를 거부합니다")
+    actual = sha256_file(path)
+    if actual != expected:
+        raise ValueError(
+            f"SHA-256 불일치로 패치를 거부합니다 "
+            f"(기대 {expected[:12]}…, 실제 {actual[:12]}…)")
+    return actual
+
+
+def _get_json(url, timeout):
     req = urllib.request.Request(url, headers={
         "User-Agent": "TFT-Augment-Overlay",
         "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
 
-LAST_ERROR = None
-
-
-def check_patch_data():
-    """patch_data.json만 새것이면 exe 옆 파일 교체. (바뀜 여부, 메시지)"""
+def check_patch_data(timeout=PATCH_DATA_TIMEOUT):
+    """patch_data.json만 새것이면 원자적으로 교체. (바뀜 여부, 메시지)"""
     global LAST_ERROR
     try:
-        remote = _get_json(PATCH_DATA_URL)
+        remote = _get_json(PATCH_DATA_URL, timeout)
+        if not isinstance(remote, dict) or "data_version" not in remote:
+            raise ValueError("패치 데이터 형식이 올바르지 않습니다")
+        remote_ver = int(remote["data_version"])
     except Exception as e:
         LAST_ERROR = f"패치 데이터 확인 실패: {e}"
-        return False, None
+        log(LAST_ERROR)
+        return False, LAST_ERROR
     local_path = os.path.join(app_dir(), "patch_data.json")
     local_ver = -1
     try:
@@ -71,94 +160,329 @@ def check_patch_data():
             local_ver = int(json.load(f).get("data_version", -1))
     except Exception:
         pass
-    if int(remote.get("data_version", -1)) <= local_ver:
+    if remote_ver <= local_ver:
+        log(f"패치 데이터 최신 v{local_ver}")
         return False, None
     tmp = local_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(remote, f, ensure_ascii=False, indent=1)
     os.replace(tmp, local_path)
-    return True, f"패치 데이터 v{remote['data_version']} 적용됨"
+    msg = f"패치 데이터 v{remote_ver} 적용됨"
+    log(msg)
+    return True, msg
 
 
-def check_release():
-    """새 Release가 있으면 (태그, zip 주소), 없으면 (None, None).
+def check_release(timeout=CHECK_TIMEOUT):
+    """새 Release가 있으면 정보 dict, 없으면 None.
 
-    확인 자체가 실패하면 LAST_ERROR에 이유를 남긴다. 조용히 넘어가면
-    사용자는 업데이트된 줄 알고 옛 버전으로 계속 쓰게 된다.
+    확인 실패는 LAST_ERROR와 update_log.txt에 남긴다. 조용히
+    넘어가면 사용자는 업데이트된 줄 알고 옛 버전으로 계속 쓴다.
     """
     global LAST_ERROR
+    LAST_ERROR = None
     try:
-        rel = _get_json(RELEASE_API)
+        rel = _get_json(RELEASE_API, timeout)
     except Exception as e:
-        LAST_ERROR = f"업데이트 확인 실패: {e}"
-        return None, None
-    tag = rel.get("tag_name", "")
-    if _num(tag) <= _num(current_version()):
-        return None, None
+        LAST_ERROR = f"패치 확인 실패: {e}"
+        log(LAST_ERROR)
+        return None
+    tag = str(rel.get("tag_name", ""))
+    current = current_version()
+    if _num(tag) <= _num(current):
+        log(f"최신 버전 확인 latest={tag or '미확인'}")
+        return None
     for asset in rel.get("assets", []):
-        if asset.get("name", "").endswith(".zip"):
-            return tag, asset["browser_download_url"]
-    return None, None
+        if asset.get("name") == "TFT-Augment-Overlay.zip":
+            info = {
+                "tag": tag,
+                "url": asset.get("browser_download_url"),
+                "digest": asset.get("digest"),
+                "size": asset.get("size"),
+            }
+            if not info["url"] or not info["digest"]:
+                LAST_ERROR = "패치 파일 주소나 SHA-256이 없어 거부합니다"
+                log(LAST_ERROR)
+                return None
+            log(f"새 패치 발견 latest={tag}")
+            return info
+    LAST_ERROR = "릴리스에서 패치 zip을 찾지 못했습니다"
+    log(LAST_ERROR)
+    return None
 
 
-def apply_bat_lines(tag, extract, base, exe_name, staging):
-    """교체 도우미 배치 내용.
-
-    옛 방식(xcopy 한 번, 결과 무시, version.txt 무조건 기록)은 exe가
-    아직 잠겨 있으면 교체만 실패하고 버전만 새것으로 올라가, 다음
-    실행부터는 업데이트 확인이 새 버전으로 착각해 영영 옛 exe로
-    돌았다. robocopy 재시도로 잠금 해제를 기다리고, 교체가 성공한
-    뒤에만 version.txt를 쓰며, 실패하면 옛 버전을 다시 켜고
-    update_log.txt에 남겨 다음 실행에서 다시 시도하게 한다.
-    """
-    log = os.path.join(base, "update_log.txt")
-    return [
-        "@echo off",
-        f'echo [%date% %time%] {tag} 교체 시작> "{log}"',
-        "timeout /t 2 /nobreak >nul",
-        # version.txt는 교체 성공 뒤에만 쓴다 (zip 안 것은 제외)
-        f'robocopy "{extract}" "{base}" /e /xf version.txt '
-        f'/r:15 /w:1 /njh /njs /ndl /nfl >> "{log}" 2>&1',
-        "if errorlevel 8 goto fail",
-        f'echo {tag}> "{os.path.join(base, "version.txt")}"',
-        f'echo [%date% %time%] {tag} 교체 성공>> "{log}"',
-        "goto start",
-        ":fail",
-        f'echo [%date% %time%] {tag} 교체 실패, 옛 버전 유지>> "{log}"',
-        ":start",
-        f'start "" "{os.path.join(base, exe_name)}"',
-        f'rmdir /s /q "{staging}"',
-    ]
+def _safe_extract(zip_path, extract_dir):
+    os.makedirs(extract_dir, exist_ok=True)
+    root = os.path.abspath(extract_dir)
+    with zipfile.ZipFile(zip_path) as z:
+        for member in z.infolist():
+            target = os.path.abspath(os.path.join(root, member.filename))
+            if target != root and not target.startswith(root + os.sep):
+                raise ValueError(f"zip 경로가 올바르지 않습니다: "
+                                 f"{member.filename}")
+        z.extractall(root)
 
 
-def download_and_apply(tag, url):
-    """zip을 받아 풀고 도우미 배치로 교체·재실행한다. 성공 시 True.
+def _read_manifest(folder):
+    try:
+        with open(os.path.join(folder, "manifest.json"),
+                  encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
 
-    호출한 쪽은 이 함수가 True를 반환하면 프로그램을 종료해야 한다
-    (실행 중인 exe는 덮어쓸 수 없어 도우미가 종료를 기다린다).
-    """
-    base = app_dir()
-    staging = os.path.join(base, "_update")
-    os.makedirs(staging, exist_ok=True)
+
+def _verify_package(extract_dir, tag):
+    exe = os.path.join(extract_dir, EXE_NAME)
+    if not os.path.isfile(exe):
+        raise ValueError("패치 zip에 실행 파일이 없습니다")
+    manifest = _read_manifest(extract_dir)
+    if manifest:
+        if manifest.get("build") not in (None, tag):
+            raise ValueError("패치 매니페스트 빌드가 릴리스와 다릅니다")
+        if manifest.get("exe_sha256"):
+            verify_sha256(exe, manifest["exe_sha256"])
+        patch_data = os.path.join(extract_dir, "patch_data.json")
+        if manifest.get("patch_data_sha256") and os.path.isfile(patch_data):
+            verify_sha256(patch_data, manifest["patch_data_sha256"])
+    return manifest
+
+
+def download_release(release, progress=None):
+    """zip을 받아 SHA-256 검증 후 풀어 둔 폴더를 돌려준다."""
+    tag = release["tag"]
+    staging = os.path.join(
+        app_dir(), "_update", f"{tag}-{os.getpid()}")
+    extract_dir = os.path.join(staging, "files")
+    if os.path.isdir(staging):
+        shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(extract_dir, exist_ok=True)
     zip_path = os.path.join(staging, "update.zip")
-    req = urllib.request.Request(url, headers={
+    req = urllib.request.Request(release["url"], headers={
         "User-Agent": "TFT-Augment-Overlay"})
-    with urllib.request.urlopen(req, timeout=120) as r, \
+    total = int(release.get("size") or 0)
+    done = 0
+    log(f"패치 다운로드 시작 latest={tag}")
+    with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as r, \
             open(zip_path, "wb") as f:
         while True:
             chunk = r.read(1 << 20)
             if not chunk:
                 break
             f.write(chunk)
-    extract = os.path.join(staging, "files")
-    with zipfile.ZipFile(zip_path) as z:
-        z.extractall(extract)
-    exe_name = os.path.basename(sys.executable) \
-        if getattr(sys, "frozen", False) else "TFT-Augment-Overlay.exe"
-    bat = os.path.join(staging, "apply_update.bat")
-    lines = apply_bat_lines(tag, extract, base, exe_name, staging)
-    with open(bat, "w", encoding="cp949", errors="replace") as f:
-        f.write("\r\n".join(lines) + "\r\n")
-    subprocess.Popen(["cmd", "/c", bat],
+            done += len(chunk)
+            if progress and total:
+                progress(min(100, int(done * 100 / total)))
+    verify_sha256(zip_path, release.get("digest"))
+    log(f"패치 zip SHA-256 검증 완료 latest={tag}")
+    _safe_extract(zip_path, extract_dir)
+    _verify_package(extract_dir, tag)
+    log(f"패치 패키지 검증 완료 latest={tag}")
+    return extract_dir
+
+
+def launch_helper(extract_dir, tag):
+    """내려받은 새 exe를 교체 도우미로 띄운다.
+
+    배치 파일 인코딩·백신 차단을 피하고, 교체 로직도 새 버전
+    코드로 실행하기 위해서다. 호출한 쪽은 True면 바로 종료해야
+    도우미가 잠금 해제를 기다렸다가 교체할 수 있다.
+    """
+    helper = os.path.join(extract_dir, EXE_NAME)
+    if not getattr(sys, "frozen", False) or not os.path.isfile(helper):
+        log("교체 도우미를 띄울 수 없습니다 (개발 실행이거나 exe 없음)")
+        return False
+    args = [helper, "--apply-update",
+            "--target-dir", app_dir(),
+            "--extract-dir", extract_dir,
+            "--tag", tag,
+            "--parent-pid", str(os.getpid())]
+    subprocess.Popen(args, cwd=extract_dir,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    log(f"교체 도우미 시작 latest={tag}")
     return True
+
+
+def _wait_for_pid(pid, timeout=30):
+    if not pid or pid == os.getpid():
+        return
+    deadline = time.time() + timeout
+    if os.name == "nt":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            # SYNCHRONIZE = 0x00100000
+            handle = kernel32.OpenProcess(0x00100000, False, int(pid))
+            if handle:
+                try:
+                    kernel32.WaitForSingleObject(
+                        handle, int(timeout * 1000))
+                finally:
+                    kernel32.CloseHandle(handle)
+                return
+        except Exception:
+            pass
+    while time.time() < deadline:
+        try:
+            os.kill(int(pid), 0)
+        except (OSError, ValueError):
+            return
+        time.sleep(0.2)
+
+
+def _wait_unlocked(path, timeout=30):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with open(path, "r+b"):
+                return
+        except FileNotFoundError:
+            return
+        except OSError:
+            time.sleep(0.3)
+    raise TimeoutError(f"파일 잠금이 풀리지 않았습니다: {path}")
+
+
+def _copy_with_retry(src, dst, attempts=40):
+    last = None
+    for _ in range(attempts):
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            tmp = dst + ".patch-tmp"
+            shutil.copy2(src, tmp)
+            os.replace(tmp, dst)
+            return
+        except OSError as e:
+            last = e
+            time.sleep(0.3)
+    raise last
+
+
+def _backup_files(target_dir, names):
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup_dir = os.path.join(target_dir, "_update_backup", stamp)
+    os.makedirs(backup_dir, exist_ok=True)
+    backed = []
+    for name in names:
+        src = os.path.join(target_dir, name)
+        if os.path.isfile(src):
+            dst = os.path.join(backup_dir, name)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+            backed.append(name)
+    return backup_dir, backed
+
+
+def _rollback(target_dir, backup_dir, backed):
+    for name in backed:
+        src = os.path.join(backup_dir, name)
+        dst = os.path.join(target_dir, name)
+        if os.path.isfile(src):
+            _copy_with_retry(src, dst, attempts=10)
+
+
+def apply_update_files(target_dir, extract_dir, tag):
+    """검증된 패키지를 대상 폴더에 교체한다. 실패하면 롤백한다."""
+    manifest = _verify_package(extract_dir, tag)
+    local_manifest = _read_manifest(target_dir)
+    names = [EXE_NAME, "patch_data.json", "README.md",
+             "manifest.json", "version.txt"]
+    present = [n for n in names
+               if os.path.isfile(os.path.join(extract_dir, n))]
+    if EXE_NAME not in present:
+        raise ValueError("패치 패키지에 실행 파일이 없습니다")
+    backup_dir, backed = _backup_files(target_dir, names)
+    tesseract_backup = None
+    try:
+        for name in present:
+            if name == "version.txt":
+                continue  # 성공 뒤에만 기록
+            _copy_with_retry(os.path.join(extract_dir, name),
+                             os.path.join(target_dir, name))
+        # tesseract 구성요소가 같으면 건드리지 않는다. 매번 통째로
+        # 교체하면 OCR 파일 잠금과 부분 갱신 위험만 커진다.
+        new_tess = os.path.join(extract_dir, "tesseract")
+        old_tess = os.path.join(target_dir, "tesseract")
+        same_tess = (
+            manifest.get("tesseract_sha256")
+            and manifest.get("tesseract_sha256")
+            == local_manifest.get("tesseract_sha256")
+            and os.path.isfile(os.path.join(old_tess, "tesseract.exe")))
+        if os.path.isdir(new_tess) and not same_tess:
+            staging_tess = os.path.join(target_dir, "tesseract.patch-new")
+            if os.path.isdir(staging_tess):
+                shutil.rmtree(staging_tess)
+            shutil.copytree(new_tess, staging_tess)
+            if os.path.isdir(old_tess):
+                tesseract_backup = os.path.join(
+                    backup_dir, "tesseract")
+                os.replace(old_tess, tesseract_backup)
+            os.replace(staging_tess, old_tess)
+        if manifest.get("exe_sha256"):
+            verify_sha256(os.path.join(target_dir, EXE_NAME),
+                          manifest["exe_sha256"])
+        state = {
+            "build": tag,
+            "installed_at": datetime.now().isoformat(timespec="seconds"),
+            "exe": os.path.join(target_dir, EXE_NAME),
+        }
+        with open(os.path.join(target_dir, "update_state.json"),
+                  "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, indent=1)
+        with open(os.path.join(target_dir, "version.txt"),
+                  "w", encoding="utf-8") as f:
+            f.write(tag + "\n")
+    except Exception:
+        _rollback(target_dir, backup_dir, backed)
+        if tesseract_backup and os.path.isdir(tesseract_backup):
+            old_tess = os.path.join(target_dir, "tesseract")
+            if os.path.isdir(old_tess):
+                shutil.rmtree(old_tess, ignore_errors=True)
+            os.replace(tesseract_backup, old_tess)
+        raise
+    return manifest
+
+
+def _launch_target(target_dir, flag, tag):
+    exe = os.path.join(target_dir, EXE_NAME)
+    subprocess.Popen([exe, flag, tag], cwd=target_dir,
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def apply_update_cli(argv):
+    """새 exe가 교체 도우미로 실행될 때의 진입점."""
+    opts = {}
+    i = 0
+    while i < len(argv):
+        if argv[i].startswith("--") and i + 1 < len(argv):
+            opts[argv[i][2:]] = argv[i + 1]
+            i += 2
+        else:
+            i += 1
+    target_dir = opts.get("target-dir") or app_dir()
+    extract_dir = opts.get("extract-dir") or ""
+    tag = opts.get("tag") or "unknown"
+    parent_pid = int(opts.get("parent-pid") or 0)
+    log(f"교체 시작 latest={tag}", base=target_dir)
+    try:
+        _wait_for_pid(parent_pid)
+        _wait_unlocked(os.path.join(target_dir, EXE_NAME))
+        apply_update_files(target_dir, extract_dir, tag)
+    except Exception as e:
+        log(f"교체 실패, 옛 버전 유지 latest={tag}: {e}",
+            base=target_dir)
+        try:
+            _launch_target(target_dir, "--update-failed", tag)
+        except Exception as launch_error:
+            log(f"옛 버전 재실행 실패: {launch_error}", base=target_dir)
+        return 1
+    log(f"교체 성공 latest={tag}", base=target_dir)
+    _launch_target(target_dir, "--patched", tag)
+    return 0
+
+
+def cleanup_stale_updates():
+    """교체 뒤 남은 _update 폴더를 지운다 (도우미 종료 뒤 호출)."""
+    staging_root = os.path.join(app_dir(), "_update")
+    if os.path.isdir(staging_root):
+        shutil.rmtree(staging_root, ignore_errors=True)

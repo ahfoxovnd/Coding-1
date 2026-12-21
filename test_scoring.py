@@ -543,14 +543,110 @@ _shop3 = scoring.analyze_screen_text(
     card_texts=["경호대 획득", "신동", "전쟁기계 획득"])
 assert _shop3["candidates"] == [] and not _shop3["choice_screen"], _shop3
 
-# 자동 업데이트 배치: 교체 성공 뒤에만 version.txt를 쓰고, 실패하면
-# 옛 버전을 유지해 다음 실행에서 다시 시도하게 한다.
+# 실행 처음 패처: 내장 빌드가 기준이고, 깨진 zip은 거부하며,
+# 교체 실패 시 옛 파일로 롤백한다.
+import hashlib as _hashlib
+import json as _json
+import os as _os
+import shutil as _shutil
+import tempfile as _tempfile
 import updater as _updater
-_bat = "\n".join(_updater.apply_bat_lines(
-    "build-43", r"C:\app\_update\files", r"C:\app",
-    "TFT-Augment-Overlay.exe", r"C:\app\_update"))
-assert "robocopy" in _bat and "/xf version.txt" in _bat, _bat
-assert _bat.index("if errorlevel 8 goto fail") < _bat.index(
-    'echo build-43>'), _bat
-assert "update_log.txt" in _bat, _bat
-print("인식 게이트 1장·업데이트 배치 테스트 통과")
+
+_old_build = _updater.BUILD_VERSION
+try:
+    with _tempfile.TemporaryDirectory() as _td:
+        # version.txt가 최신으로 속아 있어도 내장 빌드를 믿는다.
+        with open(_os.path.join(_td, "version.txt"), "w",
+                  encoding="utf-8") as _f:
+            _f.write("build-999\n")
+        _updater.BUILD_VERSION = "build-40"
+        assert _updater.current_version(_td) == "build-40"
+
+        # 깨진 zip(digest 불일치)은 교체 전에 거부한다.
+        _zip = _os.path.join(_td, "update.zip")
+        with open(_zip, "wb") as _f:
+            _f.write(b"broken")
+        try:
+            _updater.verify_sha256(_zip, "sha256:" + "0" * 64)
+            raise AssertionError("깨진 zip이 거부되지 않음")
+        except ValueError:
+            pass
+
+        def _make_pkg(folder, exe_text, data_text, tess_hash):
+            _os.makedirs(_os.path.join(folder, "tesseract"),
+                         exist_ok=True)
+            with open(_os.path.join(folder, _updater.EXE_NAME), "w",
+                      encoding="utf-8") as _f:
+                _f.write(exe_text)
+            with open(_os.path.join(folder, "patch_data.json"), "w",
+                      encoding="utf-8") as _f:
+                _f.write(data_text)
+            with open(_os.path.join(
+                    folder, "tesseract", "tesseract.exe"), "w",
+                    encoding="utf-8") as _f:
+                _f.write("tess")
+            manifest = {
+                "build": "build-44",
+                "exe_sha256": _hashlib.sha256(
+                    exe_text.encode()).hexdigest(),
+                "patch_data_sha256": _hashlib.sha256(
+                    data_text.encode()).hexdigest(),
+                "tesseract_sha256": tess_hash,
+            }
+            with open(_os.path.join(folder, "manifest.json"), "w",
+                      encoding="utf-8") as _f:
+                _json.dump(manifest, _f)
+            with open(_os.path.join(folder, "version.txt"), "w",
+                      encoding="utf-8") as _f:
+                _f.write("build-44\n")
+
+        _target = _os.path.join(_td, "target")
+        _extract = _os.path.join(_td, "extract")
+        _make_pkg(_target, "old-exe", "old-data", "same-tess")
+        # 대상 manifest 빌드는 옛것으로 둔다.
+        with open(_os.path.join(_target, "manifest.json"),
+                  encoding="utf-8") as _f:
+            _m = _json.load(_f)
+        _m["build"] = "build-40"
+        with open(_os.path.join(_target, "manifest.json"), "w",
+                  encoding="utf-8") as _f:
+            _json.dump(_m, _f)
+        with open(_os.path.join(_target, "version.txt"), "w",
+                  encoding="utf-8") as _f:
+            _f.write("build-999\n")
+        _make_pkg(_extract, "new-exe", "new-data", "same-tess")
+        _updater.apply_update_files(_target, _extract, "build-44")
+        assert open(_os.path.join(
+            _target, _updater.EXE_NAME), encoding="utf-8").read() == "new-exe"
+        assert open(_os.path.join(
+            _target, "version.txt"), encoding="utf-8").read().strip() == "build-44"
+
+        # 교체 중 실패하면 옛 exe·데이터·버전이 그대로 돌아온다.
+        _target2 = _os.path.join(_td, "target2")
+        _make_pkg(_target2, "old-exe", "old-data", "same-tess")
+        with open(_os.path.join(_target2, "version.txt"), "w",
+                  encoding="utf-8") as _f:
+            _f.write("build-40\n")
+        _real_copy2 = _shutil.copy2
+        def _failing_copy2(src, dst, *a, **kw):
+            if str(src).endswith("patch_data.json") and "extract" in str(src):
+                raise OSError("simulated copy failure")
+            return _real_copy2(src, dst, *a, **kw)
+        _updater.shutil.copy2 = _failing_copy2
+        try:
+            try:
+                _updater.apply_update_files(_target2, _extract, "build-44")
+                raise AssertionError("교체 실패가 전파되지 않음")
+            except OSError:
+                pass
+        finally:
+            _updater.shutil.copy2 = _real_copy2
+        assert open(_os.path.join(
+            _target2, _updater.EXE_NAME), encoding="utf-8").read() == "old-exe"
+        assert open(_os.path.join(
+            _target2, "patch_data.json"), encoding="utf-8").read() == "old-data"
+        assert open(_os.path.join(
+            _target2, "version.txt"), encoding="utf-8").read().strip() == "build-40"
+finally:
+    _updater.BUILD_VERSION = _old_build
+print("실행 처음 패처·해시 검증·롤백 테스트 통과")

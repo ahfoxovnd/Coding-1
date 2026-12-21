@@ -11,6 +11,14 @@
 눈으로 확인하고, 틀리면 수동 입력으로 고치세요.
 게임 메모리를 읽거나 클릭을 대신하지 않습니다. 화면 캡처만 합니다.
 """
+import sys
+
+# 교체 도우미로 실행된 새 exe는 오버레이를 띄우지 않고 교체만 한다.
+# Tk·점수 모듈을 불러오기 전에 갈라야 도우미가 가볍고 안전하다.
+if "--apply-update" in sys.argv:
+    import updater as _updater
+    raise SystemExit(_updater.apply_update_cli(sys.argv[1:]))
+
 import queue
 import threading
 
@@ -51,6 +59,113 @@ UI_FONT = "Malgun Gothic"
 POPUP_WIDTH = 312        # 오른쪽 증강 카드를 가리지 않는 선에서 조금 키운 크기
 POPUP_HEIGHT = 408
 POPUP_COLLAPSED_HEIGHT = 40
+
+
+class PatchWindow(tk.Tk):
+    """실행 처음 패치 확인 창. 오버레이/OCR보다 먼저 뜬다."""
+
+    def __init__(self):
+        super().__init__()
+        self.title("TFT 증강 가치 패치 확인")
+        self.attributes("-topmost", True)
+        self.configure(bg=UI_BG)
+        self.resizable(False, False)
+        w, h = 380, 150
+        x = max(0, (self.winfo_screenwidth() - w) // 2)
+        y = max(0, (self.winfo_screenheight() - h) // 3)
+        self.geometry(f"{w}x{h}+{x}+{y}")
+        self.status = tk.Label(
+            self, text=f"현재 {updater.current_version()} · 패치 확인 중…",
+            bg=UI_BG, fg=UI_TEXT, font=(UI_FONT, 11, "bold"),
+            anchor="w")
+        self.status.pack(fill="x", padx=16, pady=(16, 4))
+        self.detail = tk.Label(
+            self, text=updater.exe_path(), bg=UI_BG, fg=UI_MUTED,
+            font=(UI_FONT, 8), anchor="w", wraplength=348,
+            justify="left")
+        self.detail.pack(fill="x", padx=16)
+        self.progress = ttk.Progressbar(
+            self, orient="horizontal", mode="determinate", maximum=100)
+        self.progress.pack(fill="x", padx=16, pady=14)
+        self.result = None
+        self.should_exit = False
+        self.after(50, lambda: threading.Thread(
+            target=self._work, daemon=True).start())
+
+    def _set(self, text, percent=None):
+        def apply():
+            self.status.config(text=text)
+            if percent is not None:
+                self.progress.config(value=percent)
+        self.after(0, apply)
+
+    def _finish(self, result, should_exit=False):
+        def apply():
+            self.result = result
+            self.should_exit = should_exit
+            self.destroy()
+        self.after(0, apply)
+
+    def _work(self):
+        # 확인은 짧게 끊는다. 네트워크가 느리면 기존 버전으로
+        # 바로 실행하고, 실패 이유는 화면과 로그에 남긴다.
+        release = updater.check_release(timeout=updater.CHECK_TIMEOUT)
+        if release:
+            tag = release["tag"]
+            self._set(f"새 패치 {tag} 다운로드 중…", 0)
+            try:
+                extract_dir = updater.download_release(
+                    release,
+                    progress=lambda p: self._set(
+                        f"새 패치 {tag} 다운로드 중… {p}%", p))
+                self._set(f"새 패치 {tag} 교체 중…", 100)
+                if updater.launch_helper(extract_dir, tag):
+                    self._finish(f"패치 {tag} 교체 후 다시 실행합니다",
+                                 should_exit=True)
+                    return
+                raise RuntimeError("교체 도우미를 띄우지 못했습니다")
+            except Exception as e:
+                msg = f"패치 실패, 기존 버전 실행: {e}"
+                updater.log(msg)
+                self._finish(msg)
+                return
+        if updater.LAST_ERROR:
+            self._finish(updater.LAST_ERROR)
+            return
+        changed, msg = updater.check_patch_data(
+            timeout=updater.PATCH_DATA_TIMEOUT)
+        if changed:
+            global cfg, tier_data
+            cfg = scoring.load_config()
+            tier_data = scoring.load_tier_data()
+            self._finish(msg)
+        elif msg:
+            self._finish(msg)
+        else:
+            self._finish(f"최신 버전 {updater.current_version()}")
+
+
+def run_startup_patch():
+    """패치 확인을 먼저 끝낸다. (종료해야 하는지, 상태 문구)"""
+    if "--update-failed" in sys.argv:
+        tag = sys.argv[sys.argv.index("--update-failed") + 1] \
+            if sys.argv.index("--update-failed") + 1 < len(sys.argv) \
+            else ""
+        msg = f"패치 {tag} 실패, 기존 버전 실행 (다음 실행 때 재시도)"
+        updater.log(msg)
+        return False, msg
+    if "--patched" in sys.argv:
+        tag = sys.argv[sys.argv.index("--patched") + 1] \
+            if sys.argv.index("--patched") + 1 < len(sys.argv) else ""
+        msg = f"패치 {tag} 적용됨"
+        updater.log(msg)
+        threading.Timer(3, updater.cleanup_stale_updates).start()
+        return False, msg
+    if "--skip-update" in sys.argv:
+        return False, "패치 확인 건너뜀"
+    window = PatchWindow()
+    window.mainloop()
+    return window.should_exit, window.result or "패치 확인 완료"
 
 
 def _num(value):
@@ -414,7 +529,8 @@ class BadgeOverlay(tk.Toplevel):
 
 
 class App(tk.Tk):
-    def __init__(self):
+    def __init__(self, startup_status=None):
+        self._startup_status = startup_status or "패치 확인 완료"
         super().__init__()
         self.title("TFT 증강·아이템 가치")
         self.attributes("-topmost", True)
@@ -454,7 +570,6 @@ class App(tk.Tk):
         self.refresh()
         self.after(300, self._tick)
         self.after(200, self._poll_queue)
-        threading.Thread(target=self._check_updates, daemon=True).start()
 
     def _apply_theme(self):
         """팝업을 TFT 카드 느낌의 다크 네이비 + 골드 테마로 꾸민다."""
@@ -507,7 +622,7 @@ class App(tk.Tk):
         ttk.Label(header,
                   text=f"◆ TFT 증강 가치 {updater.current_version()}",
                   style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        self.state_label = ttk.Label(header, text="대기 중",
+        self.state_label = ttk.Label(header, text=self._startup_status[:18],
                                      style="Muted.TLabel")
         self.state_label.grid(row=0, column=1, sticky="e", padx=(4, 4))
         self.toggle_btn = ttk.Button(header, text="접기 −", width=7,
@@ -541,7 +656,7 @@ class App(tk.Tk):
         ttk.Checkbutton(ctl, text=f"자동 인식 ({self.interval:g}초마다)",
                         variable=self.auto).pack(side="left")
         ttk.Button(ctl, text="지금 인식", command=self.scan_now).pack(side="right")
-        self.status = ttk.Label(self, text="자동 인식 대기 중…",
+        self.status = ttk.Label(self, text=self._startup_status,
                                 style="Muted.TLabel")
         self.status.pack(anchor="w", padx=8, pady=1)
 
@@ -574,7 +689,7 @@ class App(tk.Tk):
         self.manual_value = ttk.Entry(manual, width=6)
         self.manual_value.pack(side="left", padx=4)
         ttk.Button(manual, text="판단", command=self.manual).pack(side="left")
-        footer = ttk.Label(self, text="자동 업데이트 켜짐",
+        footer = ttk.Label(self, text=f"실행 파일: {updater.exe_path()}",
                            style="Muted.TLabel")
         footer.pack(anchor="w", padx=6, pady=(0, 2))
         # 접을 때 숨길 본문 위젯들 (머리글만 남김)
@@ -603,35 +718,6 @@ class App(tk.Tk):
             self._collapsed = False
             if hasattr(self, "badges") and getattr(self, "_last_candidates", None):
                 self.badges.show_candidates(self._last_candidates)
-
-    def _check_updates(self):
-        """켤 때 패치 데이터와 새 버전을 확인한다.
-
-        이 함수는 별도 스레드에서 돈다. Tk 위젯을 스레드에서 직접
-        건드리면(after 포함) 종료 예약이 씹혀 exe가 잠긴 채 남고,
-        교체 배치가 실패해도 버전만 올라가는 일이 있었다. 화면
-        갱신과 종료는 큐로 메인 스레드에 넘긴다. 실패 이유도
-        조용히 넘기지 않고 상태줄에 남긴다.
-        """
-        global cfg, tier_data
-        try:
-            changed, msg = updater.check_patch_data()
-            if changed:
-                cfg = scoring.load_config()
-                tier_data = scoring.load_tier_data()
-                self._queue.put(("status", msg))
-        except Exception as e:
-            self._queue.put(("status", f"패치 데이터 확인 실패: {e}"))
-        try:
-            tag, url = updater.check_release()
-            if tag and url:
-                self._queue.put(("status", f"새 버전 {tag} 받는 중…"))
-                if updater.download_and_apply(tag, url):
-                    self._queue.put(("quit_for_update", tag))
-            elif updater.LAST_ERROR:
-                self._queue.put(("status", updater.LAST_ERROR))
-        except Exception as e:
-            self._queue.put(("status", f"업데이트 실패: {e}"))
 
     def refresh(self):
         a = scoring.averages(cfg, self.stage.get(), self.tier.get())
@@ -888,4 +974,10 @@ class App(tk.Tk):
 
 
 if __name__ == "__main__":
-    App().mainloop()
+    if not updater.acquire_single_instance():
+        updater.log("이미 실행 중이라 두 번째 실행을 종료합니다")
+        raise SystemExit(0)
+    _should_exit, _startup_status = run_startup_patch()
+    if _should_exit:
+        raise SystemExit(0)
+    App(_startup_status).mainloop()
