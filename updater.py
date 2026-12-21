@@ -17,9 +17,11 @@ import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from datetime import datetime
@@ -35,8 +37,9 @@ RELEASE_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 PATCH_DATA_URL = (f"https://raw.githubusercontent.com/{REPO}/{BRANCH}"
                   "/patch_data.json")
 EXE_NAME = "TFT-Augment-Overlay.exe"
-CHECK_TIMEOUT = 3
-PATCH_DATA_TIMEOUT = 2
+CHECK_TIMEOUT = 8
+PATCH_DATA_TIMEOUT = 5
+CHECK_ATTEMPTS = 3
 DOWNLOAD_TIMEOUT = 120
 LAST_ERROR = None
 _MUTEX_HANDLE = None
@@ -133,12 +136,61 @@ def verify_sha256(path, expected):
     return actual
 
 
-def _get_json(url, timeout):
+def _friendly_error(e):
+    """사용자 화면용 짧은 실패 이유. 원문은 로그에만 남긴다."""
+    if isinstance(e, urllib.error.HTTPError):
+        if e.code in (403, 429):
+            return "요청 제한"
+        return f"서버 응답 {e.code}"
+    reason = getattr(e, "reason", e)
+    if isinstance(reason, ssl.SSLError) or "SSL" in str(reason) \
+            or "certificate" in str(reason).lower():
+        return "보안 연결 실패"
+    text = str(reason).lower()
+    if "timed out" in text or "timeout" in text:
+        return "시간 초과"
+    if "getaddrinfo" in text or "name or service" in text \
+            or "nodename" in text:
+        return "주소 확인 실패"
+    if "connection" in text or "refused" in text or "reset" in text:
+        return "연결 실패"
+    return "네트워크 오류"
+
+
+def _get_json(url, timeout, attempts=CHECK_ATTEMPTS):
+    """짧은 네트워크 흔들림으로 패치 확인이 실패하지 않게 재시도한다.
+
+    build-45에서 확인 제한 3초·재시도 없음이라 한 번만 느려도
+    '<urlopen error …>'가 그대로 화면에 떴다.
+    """
+    last = None
+    for i in range(max(1, attempts)):
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "TFT-Augment-Overlay",
+            "Accept": "application/vnd.github+json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code not in (403, 429, 500, 502, 503, 504):
+                raise
+        except Exception as e:
+            last = e
+        if i + 1 < attempts:
+            time.sleep(1 + i)
+    raise last
+
+
+def _latest_tag_via_redirect(timeout=CHECK_TIMEOUT):
+    """API가 막혀도 최신 태그만은 릴리스 페이지 이동으로 확인한다."""
+    url = f"https://github.com/{REPO}/releases/latest"
     req = urllib.request.Request(url, headers={
-        "User-Agent": "TFT-Augment-Overlay",
-        "Accept": "application/vnd.github+json"})
+        "User-Agent": "TFT-Augment-Overlay"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+        final = r.geturl()
+    m = re.search(r"/releases/tag/([^/?#]+)", final or "")
+    return m.group(1) if m else None
 
 
 def check_patch_data(timeout=PATCH_DATA_TIMEOUT):
@@ -150,8 +202,9 @@ def check_patch_data(timeout=PATCH_DATA_TIMEOUT):
             raise ValueError("패치 데이터 형식이 올바르지 않습니다")
         remote_ver = int(remote["data_version"])
     except Exception as e:
-        LAST_ERROR = f"패치 데이터 확인 실패: {e}"
-        log(LAST_ERROR)
+        LAST_ERROR = (f"패치 데이터 확인 실패 ({_friendly_error(e)})"
+                      " · 기존 데이터로 실행")
+        log(f"{LAST_ERROR} 원문: {e!r}")
         return False, LAST_ERROR
     local_path = os.path.join(app_dir(), "patch_data.json")
     local_ver = -1
@@ -183,9 +236,30 @@ def check_release(timeout=CHECK_TIMEOUT):
     try:
         rel = _get_json(RELEASE_API, timeout)
     except Exception as e:
-        LAST_ERROR = f"패치 확인 실패: {e}"
-        log(LAST_ERROR)
-        return None
+        # API 확인이 실패해도 최신 태그가 현재와 같으면 실패로
+        # 표시하지 않는다. 새 버전이면 SHA-256 검증값이 필요해
+        # API를 한 번 더 시도하고, 그래도 안 되면 다음 실행에 맡긴다.
+        try:
+            tag = _latest_tag_via_redirect(timeout)
+        except Exception:
+            tag = None
+        if tag and _num(tag) <= _num(current_version()):
+            log(f"최신 버전 확인 (대체 경로) latest={tag}")
+            return None
+        if tag:
+            try:
+                rel = _get_json(RELEASE_API, timeout, attempts=2)
+            except Exception as e2:
+                LAST_ERROR = (f"새 패치 {tag} 확인 실패 "
+                              f"({_friendly_error(e2)})"
+                              " · 다음 실행 때 재시도")
+                log(f"{LAST_ERROR} 원문: {e2!r}")
+                return None
+        else:
+            LAST_ERROR = (f"패치 확인 실패 ({_friendly_error(e)})"
+                          " · 기존 버전 실행, 다음 실행 때 재시도")
+            log(f"{LAST_ERROR} 원문: {e!r}")
+            return None
     tag = str(rel.get("tag_name", ""))
     current = current_version()
     if _num(tag) <= _num(current):
@@ -386,7 +460,7 @@ def apply_update_files(target_dir, extract_dir, tag):
     manifest = _verify_package(extract_dir, tag)
     local_manifest = _read_manifest(target_dir)
     names = [EXE_NAME, "patch_data.json", "README.md",
-             "manifest.json", "version.txt"]
+             "TFT-Update-Repair.bat", "manifest.json", "version.txt"]
     present = [n for n in names
                if os.path.isfile(os.path.join(extract_dir, n))]
     if EXE_NAME not in present:

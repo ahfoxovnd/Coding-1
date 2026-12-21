@@ -129,9 +129,7 @@ class PatchWindow(tk.Tk):
                 updater.log(msg)
                 self._finish(msg)
                 return
-        if updater.LAST_ERROR:
-            self._finish(updater.LAST_ERROR)
-            return
+        release_error = updater.LAST_ERROR
         changed, msg = updater.check_patch_data(
             timeout=updater.PATCH_DATA_TIMEOUT)
         if changed:
@@ -139,6 +137,8 @@ class PatchWindow(tk.Tk):
             cfg = scoring.load_config()
             tier_data = scoring.load_tier_data()
             self._finish(msg)
+        elif release_error:
+            self._finish(release_error)
         elif msg:
             self._finish(msg)
         else:

@@ -85,6 +85,7 @@ if (-not (Test-Path $kor)) {
 
 Copy-Item "README.md" "package\" -Force
 Copy-Item "patch_data.json" "package\" -Force
+Copy-Item "TFT-Update-Repair.bat" "package\" -Force
 $BuildNumber | Set-Content "package\version.txt"
 
 # Manifest for the startup patcher: verify the downloaded package and

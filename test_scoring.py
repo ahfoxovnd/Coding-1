@@ -647,6 +647,29 @@ try:
             _target2, "patch_data.json"), encoding="utf-8").read() == "old-data"
         assert open(_os.path.join(
             _target2, "version.txt"), encoding="utf-8").read().strip() == "build-40"
+
+        # API 확인이 실패해도 대체 경로로 최신이면 실패 표시 없음.
+        # 화면 문구에 '<urlopen' 원문이 새지 않는다.
+        import urllib.error as _urlerr
+        _real_get_json = _updater._get_json
+        _real_redirect = _updater._latest_tag_via_redirect
+        _real_log = _updater.log
+        _updater.log = lambda *a, **kw: None
+        try:
+            def _boom(url, timeout, attempts=3):
+                raise _urlerr.URLError("timed out")
+            _updater._get_json = _boom
+            _updater._latest_tag_via_redirect = lambda timeout=8: "build-40"
+            assert _updater.check_release() is None
+            assert _updater.LAST_ERROR is None
+            _updater._latest_tag_via_redirect = lambda timeout=8: None
+            assert _updater.check_release() is None
+            assert "시간 초과" in _updater.LAST_ERROR
+            assert "urlopen" not in _updater.LAST_ERROR
+        finally:
+            _updater._get_json = _real_get_json
+            _updater._latest_tag_via_redirect = _real_redirect
+            _updater.log = _real_log
 finally:
     _updater.BUILD_VERSION = _old_build
 print("실행 처음 패처·해시 검증·롤백 테스트 통과")
