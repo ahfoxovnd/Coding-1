@@ -53,11 +53,16 @@ def _get_json(url):
         return json.load(r)
 
 
+LAST_ERROR = None
+
+
 def check_patch_data():
     """patch_data.json만 새것이면 exe 옆 파일 교체. (바뀜 여부, 메시지)"""
+    global LAST_ERROR
     try:
         remote = _get_json(PATCH_DATA_URL)
-    except Exception:
+    except Exception as e:
+        LAST_ERROR = f"패치 데이터 확인 실패: {e}"
         return False, None
     local_path = os.path.join(app_dir(), "patch_data.json")
     local_ver = -1
@@ -76,10 +81,16 @@ def check_patch_data():
 
 
 def check_release():
-    """새 Release가 있으면 (태그, zip 주소), 없으면 (None, None)."""
+    """새 Release가 있으면 (태그, zip 주소), 없으면 (None, None).
+
+    확인 자체가 실패하면 LAST_ERROR에 이유를 남긴다. 조용히 넘어가면
+    사용자는 업데이트된 줄 알고 옛 버전으로 계속 쓰게 된다.
+    """
+    global LAST_ERROR
     try:
         rel = _get_json(RELEASE_API)
-    except Exception:
+    except Exception as e:
+        LAST_ERROR = f"업데이트 확인 실패: {e}"
         return None, None
     tag = rel.get("tag_name", "")
     if _num(tag) <= _num(current_version()):
@@ -88,6 +99,36 @@ def check_release():
         if asset.get("name", "").endswith(".zip"):
             return tag, asset["browser_download_url"]
     return None, None
+
+
+def apply_bat_lines(tag, extract, base, exe_name, staging):
+    """교체 도우미 배치 내용.
+
+    옛 방식(xcopy 한 번, 결과 무시, version.txt 무조건 기록)은 exe가
+    아직 잠겨 있으면 교체만 실패하고 버전만 새것으로 올라가, 다음
+    실행부터는 업데이트 확인이 새 버전으로 착각해 영영 옛 exe로
+    돌았다. robocopy 재시도로 잠금 해제를 기다리고, 교체가 성공한
+    뒤에만 version.txt를 쓰며, 실패하면 옛 버전을 다시 켜고
+    update_log.txt에 남겨 다음 실행에서 다시 시도하게 한다.
+    """
+    log = os.path.join(base, "update_log.txt")
+    return [
+        "@echo off",
+        f'echo [%date% %time%] {tag} 교체 시작> "{log}"',
+        "timeout /t 2 /nobreak >nul",
+        # version.txt는 교체 성공 뒤에만 쓴다 (zip 안 것은 제외)
+        f'robocopy "{extract}" "{base}" /e /xf version.txt '
+        f'/r:15 /w:1 /njh /njs /ndl /nfl >> "{log}" 2>&1',
+        "if errorlevel 8 goto fail",
+        f'echo {tag}> "{os.path.join(base, "version.txt")}"',
+        f'echo [%date% %time%] {tag} 교체 성공>> "{log}"',
+        "goto start",
+        ":fail",
+        f'echo [%date% %time%] {tag} 교체 실패, 옛 버전 유지>> "{log}"',
+        ":start",
+        f'start "" "{os.path.join(base, exe_name)}"',
+        f'rmdir /s /q "{staging}"',
+    ]
 
 
 def download_and_apply(tag, url):
@@ -115,14 +156,7 @@ def download_and_apply(tag, url):
     exe_name = os.path.basename(sys.executable) \
         if getattr(sys, "frozen", False) else "TFT-Augment-Overlay.exe"
     bat = os.path.join(staging, "apply_update.bat")
-    lines = [
-        "@echo off",
-        "timeout /t 2 /nobreak >nul",
-        f'xcopy /e /y /i "{extract}\\*" "{base}\\" >nul',
-        f'echo {tag}> "{os.path.join(base, "version.txt")}"',
-        f'start "" "{os.path.join(base, exe_name)}"',
-        f'rmdir /s /q "{staging}"',
-    ]
+    lines = apply_bat_lines(tag, extract, base, exe_name, staging)
     with open(bat, "w", encoding="cp949", errors="replace") as f:
         f.write("\r\n".join(lines) + "\r\n")
     subprocess.Popen(["cmd", "/c", bat],

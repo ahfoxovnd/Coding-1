@@ -3097,10 +3097,17 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
         choice_screen = True
     elif any(slot_names) and re.search(r"하나.{0,2}선택", _norm(text)):
         choice_screen = True
+    elif any(slot_names) and sum(
+            1 for ct in (card_texts or [])
+            if re.search(r"획득|증강|선택", ct or "")) >= 2:
+        # 제목 1장만 읽혀도 다른 카드 자리에서 설명 문구(획득 등)가
+        # 함께 읽히면 선택 화면으로 본다. 상점·전투 화면의 카드
+        # 자리(보드 중앙)에서는 증강 제목이 잡히지 않는다.
+        choice_screen = True
     if require_choice_screen and not choice_screen:
         return {"stage": stage, "round": round_num, "tier": tier,
                 "candidates": [], "items": [],
-                "choice_screen": False}
+                "choice_screen": False, "slot_names": slot_names}
 
     def name_of(line):
         best = None
@@ -3308,4 +3315,4 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
         tier = max(set(cand_tiers), key=cand_tiers.count)
     return {"stage": stage, "round": round_num, "tier": tier,
             "candidates": candidates, "items": items,
-            "choice_screen": choice_screen}
+            "choice_screen": choice_screen, "slot_names": slot_names}

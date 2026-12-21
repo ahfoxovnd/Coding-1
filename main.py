@@ -114,35 +114,48 @@ def _discount_lines(breakdown):
     return lines
 
 def ocr_screen():
-    """화면 중앙 영역 캡처 + OCR. 패키지가 없으면 안내 문자열 반환."""
+    """화면 중앙 영역 캡처 + OCR.
+
+    반환: (글자, 오류, 색상표본, 카드별글자, 진단정보)
+    진단정보에는 캡처한 모니터 크기·평균 밝기가 들어간다. 평균이
+    0에 가까우면 전체화면이라 캡처가 검게 나온 것이고, 모니터
+    크기가 게임 화면과 다르면 엉뚱한 모니터를 잡은 것이다.
+    """
+    debug = {}
     try:
         import mss
-        from PIL import Image
+        from PIL import Image, ImageFilter, ImageOps, ImageStat
     except ImportError:
-        return None, "mss, Pillow 설치 필요: pip install -r requirements.txt", [], []
+        return None, "mss, Pillow 설치 필요: pip install -r requirements.txt", [], [], debug
     try:
         import pytesseract
     except ImportError:
-        return None, "pytesseract와 Tesseract OCR 프로그램 설치 필요", [], []
+        return None, "pytesseract와 Tesseract OCR 프로그램 설치 필요", [], [], debug
     # exe 옆에 동봉된 Tesseract 우선, 없으면 Windows 기본 설치 경로
     import os
     import sys
     exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    tess_cmd = None
     for cand in (os.path.join(exe_dir, "tesseract", "tesseract.exe"),
                  r"C:\Program Files\Tesseract-OCR\tesseract.exe",
                  r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"):
         if os.path.exists(cand):
+            tess_cmd = cand
             pytesseract.pytesseract.tesseract_cmd = cand
             tessdata = os.path.join(os.path.dirname(cand), "tessdata")
             if os.path.isdir(tessdata):
                 os.environ.setdefault("TESSDATA_PREFIX", tessdata)
             break
+    debug["tesseract"] = tess_cmd or "못 찾음"
     region = cfg.get("scan_region", {})
     with mss.mss() as sct:
         # 게임이 주 모니터가 아닌 큰 모니터에 떠 있어도 잡히게
         # 가장 큰 모니터를 캡처한다.
         mon = max(sct.monitors[1:],
                   key=lambda m: m["width"] * m["height"])
+        debug["monitor"] = (f"{mon['width']}x{mon['height']}"
+                            f"+{mon['left']}+{mon['top']}")
+        debug["monitors"] = len(sct.monitors) - 1
         box = {
             "left": mon["left"] + int(mon["width"] * region.get("left", 0)),
             "top": mon["top"] + int(mon["height"] * region.get("top", 0)),
@@ -152,82 +165,123 @@ def ocr_screen():
                                            - region.get("top", 0))),
         }
         shot = sct.grab(box)
-        img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
-    # 작은 글자 인식률을 위해 1.5배 확대 + 회색조
-    img = img.resize((int(img.width * 1.5), int(img.height * 1.5)))
-    img = img.convert("L")
+        orig = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+    debug["capture"] = f"{orig.width}x{orig.height}"
+    debug["mean_brightness"] = round(
+        ImageStat.Stat(orig.convert("L")).mean[0], 1)
+    # 인식이 안 될 때 눈으로 볼 수 있게 마지막 캡처를 남긴다.
+    try:
+        thumb = orig.copy()
+        thumb.thumbnail((960, 960))
+        thumb.save(os.path.join(exe_dir, "ocr_debug.jpg"), quality=70)
+    except Exception:
+        pass
     # 설치 스크립트가 받아 둔 한국어 데이터가 있으면 그 폴더를 사용
     local_tessdata = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                   "tessdata")
     config = ""
     if os.path.exists(os.path.join(local_tessdata, "kor.traineddata")):
         config = f'--tessdata-dir "{local_tessdata}"'
+
+    def read(img, psm):
+        return pytesseract.image_to_string(
+            img, lang="kor+eng",
+            config=(config + f" --psm {psm}").strip())
+
+    def variants(gray):
+        """카드 글자(어두운 바탕·흰 글자·점무늬 배경)용 전처리 변형들.
+
+        점무늬 배경은 이진화하면 잡티가 돼 글자를 뭉갠다. 중간값
+        필터로 점을 지운 뒤, 밝은 글자만 남기는 방식과 바탕을
+        뒤집는 방식을 함께 읽어 어느 하나라도 제목을 잡게 한다.
+        """
+        smooth = gray.filter(ImageFilter.MedianFilter(3))
+        bright_only = ImageOps.invert(
+            smooth.point(lambda p: 255 if p > 170 else 0))
+        inverted = ImageOps.invert(smooth).point(
+            lambda p: 255 if p > 140 else 0)
+        plain_inverted = ImageOps.invert(smooth)
+        return bright_only, inverted, plain_inverted
+
     try:
-        text = pytesseract.image_to_string(img, lang="kor+eng", config=config)
+        # 작은 글자 인식률을 위해 1.5배 확대 + 회색조
+        img = orig.resize((int(orig.width * 1.5), int(orig.height * 1.5)),
+                          Image.LANCZOS).convert("L")
+        text = read(img, 6)
         # 카드 글자는 어두운 바탕에 흰 글자라 전체 화면 OCR이 자주
-        # 놓친다. 카드 3장 영역만 잘라 반전·이진화해 다시 읽고,
-        # 제목 줄을 앞에 붙여 선택 화면 판정이 되게 한다.
-        from PIL import ImageOps
-        orig = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        # 놓친다. 카드 3장 영역만 잘라 따로 읽고, 제목 줄을 앞에
+        # 붙여 선택 화면 판정이 되게 한다.
         extra = []
         card_texts = []
         # orig는 scan_region만큼 잘린 화면이라 전체 화면 비율을 변환한다.
         _rl, _rt = region.get("left", 0), region.get("top", 0)
         _rw = region.get("right", 1) - _rl
         _rh = region.get("bottom", 1) - _rt
+
+        def crop_ratio(x0, y0, x1, y1):
+            return orig.crop((
+                int(orig.width * (x0 - _rl) / _rw),
+                int(orig.height * (y0 - _rt) / _rh),
+                int(orig.width * (x1 - _rl) / _rw),
+                int(orig.height * (y1 - _rt) / _rh)))
+
+        # '하나 선택' 머리글 띠만 따로 읽는다. 전체 화면 OCR에서는
+        # 머리글이 배경 그림에 묻혀 자주 빠진다.
+        header = crop_ratio(0.35, 0.30, 0.65, 0.40).convert("L")
+        header = header.resize((header.width * 2, header.height * 2),
+                               Image.LANCZOS)
+        header_lines = []
+        for variant in variants(header):
+            t = read(variant, 6).strip()
+            if t and t not in header_lines:
+                header_lines.append(t)
+        if header_lines:
+            extra.append("\n".join(header_lines))
         for cx in (0.275, 0.500, 0.725):
-            crop = orig.crop((
-                int(orig.width * (cx - 0.105 - _rl) / _rw),
-                int(orig.height * (0.34 - _rt) / _rh),
-                int(orig.width * (cx + 0.105 - _rl) / _rw),
-                int(orig.height * (0.74 - _rt) / _rh)))
+            crop = crop_ratio(cx - 0.105, 0.34, cx + 0.105, 0.74)
             crop = crop.convert("L")
-            crop = crop.resize((crop.width * 2, crop.height * 2))
-            crop = ImageOps.invert(crop).point(
-                lambda p: 255 if p > 140 else 0)
-            card_text = pytesseract.image_to_string(
-                crop, lang="kor+eng",
-                config=(config + " --psm 6").strip())
+            crop = crop.resize((crop.width * 2, crop.height * 2),
+                               Image.LANCZOS)
+            card_lines = []
+            for variant in variants(crop)[:2]:
+                t = read(variant, 6).strip()
+                if t and t not in card_lines:
+                    card_lines.append(t)
             # 제목 띠만 따로 잘라 한 줄 모드(psm 7)로 다시 읽는다.
             # 카드 전체를 한 번에 읽으면 아이콘·테두리 때문에 제목 줄이
             # 설명과 붙거나 통째로 빠지는 일이 잦다.
-            title_crop = orig.crop((
-                int(orig.width * (cx - 0.105 - _rl) / _rw),
-                int(orig.height * (0.435 - _rt) / _rh),
-                int(orig.width * (cx + 0.105 - _rl) / _rw),
-                int(orig.height * (0.525 - _rt) / _rh))).convert("L")
+            title_crop = crop_ratio(cx - 0.105, 0.435,
+                                    cx + 0.105, 0.525).convert("L")
             title_crop = title_crop.resize(
-                (title_crop.width * 3, title_crop.height * 3))
+                (title_crop.width * 3, title_crop.height * 3),
+                Image.LANCZOS)
             title_lines = []
-            for variant in (ImageOps.invert(title_crop).point(
-                                lambda px: 255 if px > 140 else 0),
-                            title_crop):
-                t = pytesseract.image_to_string(
-                    variant, lang="kor+eng",
-                    config=(config + " --psm 7").strip()).strip()
+            for variant in variants(title_crop):
+                t = read(variant, 7).strip()
                 if t and t not in title_lines:
                     title_lines.append(t)
-            card_text = "\n".join(title_lines + [card_text.strip()])
+            card_text = "\n".join(title_lines + card_lines)
             card_texts.append(card_text)
             if card_text.strip():
                 extra.append(card_text.strip())
         if extra:
             text = "\n".join(extra) + "\n" + text
     except Exception as e:  # Tesseract 실행 파일 없음 등
-        return None, f"OCR 실패: {e}", [], []
+        return None, f"OCR 실패: {e}", [], [], debug
     # 카드 테두리·아이콘 색상 표본 (등급 판정 보조: 실버 회색/골드 노랑/프리즘 보라 등)
     samples = []
     try:
-        orig = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
         for cx in (0.275, 0.500, 0.725):
             for fx, fy in ((cx - 0.075, 0.32), (cx + 0.075, 0.32),
                            (cx, 0.285), (cx - 0.06, 0.70), (cx + 0.06, 0.70)):
                 samples.append(orig.getpixel(
-                    (min(orig.width - 1, int(orig.width * fx)),
-                     min(orig.height - 1, int(orig.height * fy)))))
+                    (min(orig.width - 1,
+                         int(orig.width * (fx - _rl) / _rw)),
+                     min(orig.height - 1,
+                         int(orig.height * (fy - _rt) / _rh)))))
     except Exception:
         samples = []
-    return text, None, samples, card_texts
+    return text, None, samples, card_texts, debug
 
 
 class BadgeOverlay(tk.Toplevel):
@@ -447,11 +501,18 @@ class App(tk.Tk):
         header = ttk.Frame(self, padding=(8, 4, 4, 2))
         header.pack(fill="x")
         header.columnconfigure(0, weight=1)
-        ttk.Label(header, text="◆ TFT 증강 가치",
+        # 접힌 상태에서도 버전과 인식 상태를 볼 수 있게 머리글에 둔다.
+        # 버전이 안 보이면 업데이트가 됐는지 확인할 방법이 없고,
+        # 오류가 접힌 본문에만 있으면 인식이 왜 안 되는지 알 수 없다.
+        ttk.Label(header,
+                  text=f"◆ TFT 증강 가치 {updater.current_version()}",
                   style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        self.state_label = ttk.Label(header, text="대기 중",
+                                     style="Muted.TLabel")
+        self.state_label.grid(row=0, column=1, sticky="e", padx=(4, 4))
         self.toggle_btn = ttk.Button(header, text="접기 −", width=7,
                                      command=self.toggle_collapse)
-        self.toggle_btn.grid(row=0, column=1, sticky="e")
+        self.toggle_btn.grid(row=0, column=2, sticky="e")
         # 머리글 아래 골드 구분선 (접힌 상태에서도 그대로 남는다)
         ttk.Separator(self, style="Gold.TSeparator").pack(fill="x", padx=8)
 
@@ -544,23 +605,33 @@ class App(tk.Tk):
                 self.badges.show_candidates(self._last_candidates)
 
     def _check_updates(self):
-        """켤 때 패치 데이터와 새 버전을 확인한다 (실패하면 조용히 넘어감)."""
+        """켤 때 패치 데이터와 새 버전을 확인한다.
+
+        이 함수는 별도 스레드에서 돈다. Tk 위젯을 스레드에서 직접
+        건드리면(after 포함) 종료 예약이 씹혀 exe가 잠긴 채 남고,
+        교체 배치가 실패해도 버전만 올라가는 일이 있었다. 화면
+        갱신과 종료는 큐로 메인 스레드에 넘긴다. 실패 이유도
+        조용히 넘기지 않고 상태줄에 남긴다.
+        """
         global cfg, tier_data
         try:
             changed, msg = updater.check_patch_data()
             if changed:
                 cfg = scoring.load_config()
                 tier_data = scoring.load_tier_data()
-                self.after(0, lambda: (self.refresh(),
-                                       self.status.config(text=msg)))
+                self._queue.put(("status", msg))
+        except Exception as e:
+            self._queue.put(("status", f"패치 데이터 확인 실패: {e}"))
+        try:
             tag, url = updater.check_release()
             if tag and url:
-                self.after(0, lambda: self.status.config(
-                    text=f"새 버전 {tag} 받는 중…"))
+                self._queue.put(("status", f"새 버전 {tag} 받는 중…"))
                 if updater.download_and_apply(tag, url):
-                    self.after(0, self.destroy)
-        except Exception:
-            pass
+                    self._queue.put(("quit_for_update", tag))
+            elif updater.LAST_ERROR:
+                self._queue.put(("status", updater.LAST_ERROR))
+        except Exception as e:
+            self._queue.put(("status", f"업데이트 실패: {e}"))
 
     def refresh(self):
         a = scoring.averages(cfg, self.stage.get(), self.tier.get())
@@ -611,39 +682,73 @@ class App(tk.Tk):
         stage, tier = self.stage.get(), self.tier.get()
 
         def work():
-            text, err, samples, card_texts = ocr_screen()
-            self._queue.put((text, err, stage, tier, samples, card_texts))
+            text, err, samples, card_texts, debug = ocr_screen()
+            self._queue.put(("scan", text, err, stage, tier, samples,
+                             card_texts, debug))
 
         threading.Thread(target=work, daemon=True).start()
 
     def _poll_queue(self):
         try:
             while True:
-                (text, err, stage, tier, samples,
-                 card_texts) = self._queue.get_nowait()
+                item = self._queue.get_nowait()
+                if item[0] == "status":
+                    self.status.config(text=item[1])
+                    self.state_label.config(text=item[1][:18])
+                    continue
+                if item[0] == "quit_for_update":
+                    # 교체 배치가 기다리고 있다. 메인 스레드에서
+                    # 확실히 종료해 exe 잠금을 푼다.
+                    self.destroy()
+                    return
+                (_tag, text, err, stage, tier, samples,
+                 card_texts, debug) = item
                 self._scanning = False
                 self._handle_scan(text, err, stage, tier, samples,
-                                  card_texts)
+                                  card_texts, debug)
         except queue.Empty:
             pass
         self.after(200, self._poll_queue)
 
-    def _handle_scan(self, text, err, stage, tier, samples=None,
-                     card_texts=None):
-        # 인식이 안 될 때 원인을 볼 수 있게 마지막 OCR 글자를 남긴다.
+    def _write_ocr_debug(self, text, err, card_texts, debug, result=None):
+        """인식이 안 될 때 원인을 볼 수 있게 마지막 OCR 결과를 남긴다.
+
+        exe 옆 ocr_debug.txt(글자·판정)와 ocr_debug.jpg(캡처 화면)를
+        보면 업데이트 여부, 캡처가 검은지, 제목을 읽었는지를 한 번에
+        확인할 수 있다.
+        """
         try:
             import os
             import sys
+            lines = [
+                f"time={time.strftime('%Y-%m-%d %H:%M:%S')}",
+                f"version={updater.current_version()}",
+                f"err={err}",
+            ]
+            for k, v in (debug or {}).items():
+                lines.append(f"{k}={v}")
+            if result is not None:
+                lines.append(f"choice_screen={result.get('choice_screen')}")
+                lines.append("candidates=" + ",".join(
+                    str(c.get("name")) for c in result.get("candidates", [])))
+                lines.append(f"slot_names={result.get('slot_names')}")
+            lines.append("--- card_texts ---")
+            lines.append("\n===\n".join(card_texts or []))
+            lines.append("--- full ---")
+            lines.append(text or "")
             with open(os.path.join(
                     os.path.dirname(os.path.abspath(sys.executable)),
                     "ocr_debug.txt"), "w", encoding="utf-8") as f:
-                f.write(f"err={err}\n--- card_texts ---\n"
-                        + "\n===\n".join(card_texts or [])
-                        + "\n--- full ---\n" + (text or ""))
+                f.write("\n".join(lines))
         except Exception:
             pass
+
+    def _handle_scan(self, text, err, stage, tier, samples=None,
+                     card_texts=None, debug=None):
         now = time.strftime("%H:%M:%S")
         if err:
+            self._write_ocr_debug(text, err, card_texts, debug)
+            self.state_label.config(text="OCR 오류")
             self._miss_count += 1
             if self._miss_count >= 2:
                 self.badges.hide()
@@ -658,6 +763,14 @@ class App(tk.Tk):
             cfg, tier_data, text, stage=stage, tier=tier,
             color_samples=samples, require_choice_screen=True,
             card_texts=card_texts)
+        self._write_ocr_debug(text, err, card_texts, debug, result)
+        if result["candidates"]:
+            self.state_label.config(
+                text=f"후보 {len(result['candidates'])}개 인식")
+        elif (debug or {}).get("mean_brightness", 99) < 8:
+            self.state_label.config(text="화면 검음(전체화면?)")
+        else:
+            self.state_label.config(text="후보 못 찾음")
         # 화면에서 스테이지·등급을 읽었으면 표시도 맞춘다
         if result["stage"] != self.stage.get():
             self.stage.set(result["stage"])

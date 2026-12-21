@@ -527,3 +527,30 @@ _shop2 = scoring.analyze_screen_text(
     card_texts=["경호대", "신동", "전쟁기계"])
 assert _shop2["candidates"] == [] and not _shop2["choice_screen"], _shop2
 print("인식 게이트·카드 자리 테스트 통과")
+
+# 인식 실패 재수정 (2026-12-21): 제목 1장 + 다른 카드 설명 문구면 선택 화면.
+# 상점 화면(제목 없음)은 여전히 후보 0개여야 한다.
+_one = scoring.analyze_screen_text(
+    cfg, td, "재빠른 더블 킬\n구인수의 격노검을 획득합니다",
+    stage=2, tier="gold", require_choice_screen=True,
+    card_texts=["플레이어 전투가 끝나고 승리 시 경험치를 획득합니다",
+                "재빠른 더블 킬\n구인수의 격노검을 획득합니다",
+                "즉시 3골드를 획득합니다"])
+assert _one["choice_screen"] and _one["slot_names"][1] == "재빠른 더블 킬", _one
+assert any(c["name"] == "재빠른 더블 킬" for c in _one["candidates"]), _one
+_shop3 = scoring.analyze_screen_text(
+    cfg, td, _shop, stage=2, tier="silver", require_choice_screen=True,
+    card_texts=["경호대 획득", "신동", "전쟁기계 획득"])
+assert _shop3["candidates"] == [] and not _shop3["choice_screen"], _shop3
+
+# 자동 업데이트 배치: 교체 성공 뒤에만 version.txt를 쓰고, 실패하면
+# 옛 버전을 유지해 다음 실행에서 다시 시도하게 한다.
+import updater as _updater
+_bat = "\n".join(_updater.apply_bat_lines(
+    "build-43", r"C:\app\_update\files", r"C:\app",
+    "TFT-Augment-Overlay.exe", r"C:\app\_update"))
+assert "robocopy" in _bat and "/xf version.txt" in _bat, _bat
+assert _bat.index("if errorlevel 8 goto fail") < _bat.index(
+    'echo build-43>'), _bat
+assert "update_log.txt" in _bat, _bat
+print("인식 게이트 1장·업데이트 배치 테스트 통과")
