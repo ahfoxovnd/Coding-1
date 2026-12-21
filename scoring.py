@@ -114,6 +114,10 @@ DEFAULT_CONFIG = {
         "level_marginal_value": 0.80,
         "split_stage_discount": [1.0, 0.85, 0.70],
     },
+    # 기준 체력(추정, 회의실 결론 2026-12-21): 옛 단일값은
+    # 3코 2성보다도 낮아 스테이지별 팀 평균으로 나눈다.
+    # 2-1 1100·3-2 1500·4-2 1800, 실측 평균은 미확인이라 (추정).
+    "stage_base_hp": {"2": 1100, "3": 1500, "4": 1800},
     "badge_top_y": 0.832,
     "badge_center_xs": [0.275, 0.5, 0.725],
     # 이름으로 지급되는 챔피언의 단계(상점가). 이거나 들어봐의
@@ -134,7 +138,7 @@ DEFAULT_CONFIG = {
         # 인원으로 나눈 비율만 반영한다 (인원수는 추정).
         "expected_jazz_champions": {"2": 2, "3": 3, "4": 3},
         "expected_team_size": {"2": 6, "3": 7, "4": 8},
-        "hp_pct_base_hp": 900,
+        "stage_base_hp": {"2": 1100, "3": 1500, "4": 1800},
     },
     # 특성 한정 등 일부 챔피언만 받는 스탯: 팀 전체가 아니라
     # 예상 해당 인원을 팀 인원으로 나눈 비율만 반영한다 (추정).
@@ -184,8 +188,7 @@ DEFAULT_CONFIG = {
         # 전투 시간·시점 할인: 12초 후 효과는 생존 아군만 받는다
         "combat_duration_sec": 15,
         "late_combat_factor": 0.4,
-        # 배율 표기(체력 1.17배 등) 환산 기준 체력
-        "multiplier_base_hp": 900,
+        # 배율 표기 환산 기준 체력은 stage_base_hp를 쓴다.
         # 이름만 적힌 챔피언 평균 단계(상점가) 추정
         "named_champion_avg_cost": 2,
         # 반복 보상 활용·지연 할인 (추정)
@@ -249,6 +252,17 @@ def load_config(path=None):
             else:
                 cfg[k] = v
     return cfg
+
+
+def stage_base_hp(cfg, stage):
+    """스테이지별 기준 체력(추정)."""
+    table = (cfg or {}).get("stage_base_hp") or {}
+    if str(stage) in table:
+        return float(table[str(stage)])
+    jazz = ((cfg or {}).get("jazz_trait_bonus") or {}).get("stage_base_hp") or {}
+    if str(stage) in jazz:
+        return float(jazz[str(stage)])
+    return float(DEFAULT_CONFIG["stage_base_hp"].get(str(stage), 1500))
 
 
 def averages(cfg, stage, tier):
@@ -1138,7 +1152,7 @@ def _strip_trait_multiplier_phrases(text):
                   "", text or "")
 
 
-def _stat_kwargs(text):
+def _stat_kwargs(text, base_hp=1500):
     text = _strip_trait_multiplier_phrases(text)
     stat_keys = [("공격력", "ad"), ("주문력", "ap"),
                  ("공격 속도", "attack_speed"), ("공격속도", "attack_speed"),
@@ -1168,7 +1182,7 @@ def _stat_kwargs(text):
                 else:
                     flat += value
             if flat or mult_pct:
-                kwargs[key] = flat + (900 + flat) * mult_pct / 100
+                kwargs[key] = flat + (base_hp + flat) * mult_pct / 100
             continue
         m = re.search(re.escape(word) + r"(?:을|를|이|가)?\s*(\+?\d+(?:\.\d+)?)(\s*%)?",
                       text or "")
@@ -1177,10 +1191,10 @@ def _stat_kwargs(text):
             # '공격 속도를 1.15 얻습니다'·'최대 체력을 1.17 얻습니다'는
             # +1.15가 아니라 1.15배다. %가 붙은 1.5%와 구분해
             # 배율 표기를 % 증가분으로 바꾼다. 체력 배율은 기준
-            # 체력 900(추정)에 증가분을 곱한다.
+            # 스테이지별 기준 체력(추정)에 증가분을 곱한다.
             if not m.group(2) and 1 < value < 2 and "." in m.group(1):
                 if key == "hp":
-                    value = (value - 1) * 900
+                    value = (value - 1) * base_hp
                 elif key in ("ad", "ap", "attack_speed", "amp"):
                     value = (value - 1) * 100
             # '내구력을 0.97 얻습니다'는 받는 피해 0.97배, 즉
@@ -1254,7 +1268,7 @@ def _stat_scope(text):
 
 
 def _stat_component(text, cfg, stage, tier, round_num):
-    kwargs = _stat_kwargs(text)
+    kwargs = _stat_kwargs(text, stage_base_hp(cfg, stage))
     if not kwargs:
         return None
     t = text or ""
@@ -1517,7 +1531,7 @@ def _jazz_multiplier_component(text, cfg, stage):
     extra_pct = per_trait * active * multiplier
     s = cfg["stat_points"]
     amp_points = extra_pct / s["amp_pct_per_point"]
-    hp_points = (extra_pct / 100 * float(model.get("hp_pct_base_hp", 900))
+    hp_points = (extra_pct / 100 * stage_base_hp(cfg, stage)
                  / s["hp_per_point"])
     raw = _round1(amp_points + hp_points)
     # 추가분은 팀 전체가 아니라 재즈 챔피언만 받는다. 루시안·갈리오를
@@ -2691,7 +2705,7 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             "도적의 장갑 최적화", stage_base * 1.2,
             "최적 아이템 보장 추가 가치 (추정)"))
     # 최대 체력 비례 회복·피해·보호막: % 수치를 골드로 그대로
-    # 읽지 않고 기준 체력 900(추정)으로 환산해 대상·시점 할인.
+    # 읽지 않고 스테이지별 기준 체력(추정)으로 환산해 할인.
     for clause in _clauses(t):
         if clause in handled_clauses:
             continue
@@ -2705,7 +2719,7 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             if "3초마다" in clause or "4초마다" in clause \
                     or "5초마다" in clause:
                 factor = 0.8
-            value = pct / 100 * 900 / cfg["stat_points"]["hp_per_point"] \
+            value = pct / 100 * stage_base_hp(cfg, stage) / cfg["stat_points"]["hp_per_point"] \
                 * factor
             comps.append(_est_comp(
                 f"최대 체력 {pct:g}% {m.group(2)}", value,
@@ -2716,7 +2730,7 @@ def parse_components(text, cfg, stage, tier, round_num=None):
             pct = float(m_heal.group(1))
             comps.append(_est_comp(
                 f"잃은 체력 {pct:g}% 회복",
-                pct / 100 * 450 / cfg["stat_points"]["hp_per_point"] * 0.8,
+                pct / 100 * (stage_base_hp(cfg, stage) / 2) / cfg["stat_points"]["hp_per_point"] * 0.8,
                 "잃은 체력 평균·대상 할인 (추정)"))
 
     # 재즈 특성 배율(이거나 들어봐)은 특성 보너스 기준으로 따로

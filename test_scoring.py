@@ -240,13 +240,13 @@ assert scoring._stat_kwargs(
 _jazz = scoring.analyze_screen_text(cfg, td, "2-1\n이거나 들어봐",
                                     stage=2, tier="gold")
 _jazz = _jazz["candidates"][0]
-assert _jazz["value"] == 12.8 and _jazz["avg"] == 15, _jazz
-assert _jazz["diff"] == -2.2 and _jazz["estimated"], _jazz
+assert _jazz["value"] == 13.5 and _jazz["avg"] == 15, _jazz
+assert _jazz["diff"] == -1.5 and _jazz["estimated"], _jazz
 assert [b["value"] for b in
-        _parsed("이거나 들어봐", 2, "gold")["breakdown"]] == [5, 8.8]
+        _parsed("이거나 들어봐", 2, "gold")["breakdown"]] == [5, 9.5]
 _jazz3 = scoring.analyze_screen_text(cfg, td, "3-2\n이거나 들어봐",
                                      stage=3, tier="gold")
-assert _jazz3["candidates"][0]["value"] == 19.4, _jazz3
+assert _jazz3["candidates"][0]["value"] == 23.3, _jazz3
 assert _jazz3["candidates"][0]["avg"] == 21, _jazz3
 
 # 특성 한정 스탯은 팀 전체가 아니라 예상 해당 인원/팀 인원만 반영한다.
@@ -309,7 +309,7 @@ assert _audit_value("증강된 힘", 4, "silver")["value"] == 0
 assert abs(scoring._stat_kwargs(
     "공격 속도를 1.15 얻습니다")["attack_speed"] - 15) < 0.01
 assert abs(scoring._stat_kwargs(
-    "최대 체력을 1.17 얻습니다")["hp"] - 153) < 0.01
+    "최대 체력을 1.17 얻습니다", 1500)["hp"] - 255) < 0.01
 assert abs(scoring._stat_kwargs(
     "내구력을 0.97 얻습니다")["durability"] - 3) < 0.01
 
@@ -352,7 +352,7 @@ assert _name_only["candidates"][0]["calculation"]["methods"], _name_only
 print("전체 증강 데이터 테스트 통과")
 
 # 등장 라운드별 확정 점수표(2026-12-20, patch_data data_version 16)
-assert scoring.load_patch_data()["data_version"] == 20
+assert scoring.load_patch_data()["data_version"] == 21
 _stage_scores = scoring.augment_stage_score_entries()
 assert len(_stage_scores) == 500, len(_stage_scores)
 assert sum(1 for e in _stage_scores if e.get("recalculated")) == 60
@@ -677,12 +677,16 @@ print("실행 처음 패처·해시 검증·롤백 테스트 통과")
 # 환산 누락 전수 확인(2026-12-21): 최대 체력 배율·치명타·고정 마나
 assert abs(scoring._stat_kwargs(
     "아군의 크기가 커져 체력을 225, 최대 체력을 1.1 얻습니다.")["hp"]
-    - 337.5) < 0.01
+    - 397.5) < 0.01
 assert "hp" not in scoring._stat_kwargs(
     "체력이 50% 아래로 떨어지면 방어력을 40 얻습니다.")
-assert _audit_value("거대하고 강력한", 3, "prismatic")["value"] == 22.5
-assert _audit_value("거대하고 강력한", 4, "prismatic")["value"] == 22.5
-assert _parsed("거대하고 강력한", 3, "prismatic")["value"] == 22.5
+assert _audit_value("거대하고 강력한", 3, "prismatic")["value"] == 26.5
+assert _audit_value("거대하고 강력한", 4, "prismatic")["value"] == 28.5
+assert _parsed("거대하고 강력한", 3, "prismatic")["value"] == 26.5
+assert _parsed("거대하고 강력한", 4, "prismatic")["value"] == 28.5
+assert scoring.stage_base_hp(cfg, 2) == 1100
+assert scoring.stage_base_hp(cfg, 3) == 1500
+assert scoring.stage_base_hp(cfg, 4) == 1800
 assert _audit_value("치명타 룬+", 2, "silver")["value"] == 14.5
 assert _audit_value("치명타 룬+", 2, "silver")["estimated"]
 assert _parsed("치명타 룬+", 2, "silver")["value"] == 14.5
