@@ -92,21 +92,47 @@ def log(message, base=None):
         pass
 
 
-def acquire_single_instance():
-    """Windows에서 오버레이가 두 개 떠서 패치 교체를 막지 않게 한다."""
+def clean_child_env():
+    """자식 exe에 넘길 환경변수에서 PyInstaller 흔적을 지운다.
+
+    onefile exe가 다른 onefile exe(패치 도우미·교체 뒤 재실행)를
+    그냥 띄우면 자식이 부모의 _MEI 임시 폴더를 자기 것으로
+    착각해 물고 늘어진다. 그러면 부모 부트로더가 임시 폴더를
+    못 지워 'Failed to remove temporary directory' 경고창에
+    멈추고, exe 파일 잠금이 안 풀려 교체가 실패한다(실기기 확인).
+    """
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("_PYI_") and k != "_MEIPASS2"}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
+def acquire_single_instance(wait_seconds=0):
+    """Windows에서 오버레이가 두 개 떠서 패치 교체를 막지 않게 한다.
+
+    wait_seconds가 있으면 옛 프로세스가 종료하며 잠금을 놓을
+    때까지 기다린다(패치 뒤 재실행용).
+    """
     global _MUTEX_HANDLE
     if os.name != "nt":
         return True
     try:
         import ctypes
         kernel32 = ctypes.windll.kernel32
-        handle = kernel32.CreateMutexW(
-            None, False, "TFT-Augment-Overlay-single-instance")
-        if not handle:
-            return True
-        _MUTEX_HANDLE = handle
-        # ERROR_ALREADY_EXISTS = 183
-        return kernel32.GetLastError() != 183
+        deadline = time.time() + max(0, wait_seconds)
+        while True:
+            handle = kernel32.CreateMutexW(
+                None, False, "TFT-Augment-Overlay-single-instance")
+            if not handle:
+                return True
+            # ERROR_ALREADY_EXISTS = 183
+            if kernel32.GetLastError() != 183:
+                _MUTEX_HANDLE = handle
+                return True
+            kernel32.CloseHandle(handle)
+            if time.time() >= deadline:
+                return False
+            time.sleep(0.5)
     except Exception:
         return True
 
@@ -371,7 +397,8 @@ def launch_helper(extract_dir, tag):
             "--extract-dir", extract_dir,
             "--tag", tag,
             "--parent-pid", str(os.getpid())]
-    subprocess.Popen(args, cwd=extract_dir,
+    subprocess.Popen(args, cwd=extract_dir, env=clean_child_env(),
+                     close_fds=True,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     log(f"교체 도우미 시작 latest={tag}")
     return True
@@ -404,7 +431,7 @@ def _wait_for_pid(pid, timeout=30):
         time.sleep(0.2)
 
 
-def _wait_unlocked(path, timeout=30):
+def _wait_unlocked(path, timeout=60):
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
@@ -417,7 +444,7 @@ def _wait_unlocked(path, timeout=30):
     raise TimeoutError(f"파일 잠금이 풀리지 않았습니다: {path}")
 
 
-def _copy_with_retry(src, dst, attempts=40):
+def _copy_with_retry(src, dst, attempts=100):
     last = None
     for _ in range(attempts):
         try:
@@ -520,6 +547,7 @@ def apply_update_files(target_dir, extract_dir, tag):
 def _launch_target(target_dir, flag, tag):
     exe = os.path.join(target_dir, EXE_NAME)
     subprocess.Popen([exe, flag, tag], cwd=target_dir,
+                     env=clean_child_env(), close_fds=True,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 

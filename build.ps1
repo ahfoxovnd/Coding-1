@@ -39,8 +39,13 @@ function Invoke-Checked {
 Write-Host "==> BuildNumber: $BuildNumber"
 
 # Step 1: Install dependencies
+# Always go through "python -m pip" / "python -m PyInstaller" so the
+# packages land in the same interpreter that builds the exe. A bare
+# "pip"/"pyinstaller" on PATH can point at a different Python, which
+# ships an exe without mss/Pillow (seen on the real device).
 Invoke-Checked -Label "Install dependencies: upgrade pip" -FilePath "python" -Arguments @("-m", "pip", "install", "--upgrade", "pip")
-Invoke-Checked -Label "Install dependencies: requirements + pyinstaller" -FilePath "pip" -Arguments @("install", "-r", "requirements.txt", "pyinstaller")
+Invoke-Checked -Label "Install dependencies: requirements + pyinstaller" -FilePath "python" -Arguments @("-m", "pip", "install", "-r", "requirements.txt", "pyinstaller")
+Invoke-Checked -Label "Verify OCR imports in build env" -FilePath "python" -Arguments @("-c", "import mss, PIL, pytesseract; from PIL import Image, ImageFilter, ImageOps, ImageStat; print('ocr imports ok', mss.__version__ if hasattr(mss,'__version__') else '')")
 
 # Step 2: Run scoring tests
 Invoke-Checked -Label "Run scoring tests" -FilePath "python" -Arguments @("test_scoring.py")
@@ -54,16 +59,39 @@ Invoke-Checked -Label "Run scoring tests" -FilePath "python" -Arguments @("test_
 BUILD_VERSION = "$BuildNumber"
 "@ | Set-Content -LiteralPath "build_info.py" -Encoding utf8
 Invoke-Checked -Label "Generate icon" -FilePath "python" -Arguments @("make_icon.py")
-Invoke-Checked -Label "Build exe with PyInstaller" -FilePath "pyinstaller" -Arguments @(
+# --collect-all: mss picks its platform module dynamically and PIL
+# loads plugins lazily, so plain static analysis can miss pieces.
+Invoke-Checked -Label "Build exe with PyInstaller" -FilePath "python" -Arguments @(
+    "-m", "PyInstaller",
     "--onefile",
     "--windowed",
     "--name", "TFT-Augment-Overlay",
     "--icon", "icon.ico",
+    "--collect-all", "mss",
+    "--collect-all", "PIL",
+    "--collect-all", "pytesseract",
+    "--hidden-import", "mss.windows",
+    "--hidden-import", "PIL.Image",
+    "--hidden-import", "PIL.ImageFilter",
+    "--hidden-import", "PIL.ImageOps",
+    "--hidden-import", "PIL.ImageStat",
     "--add-data", "patch_data.json;.",
     "--add-data", "config.json;.",
     "--add-data", "tier_data.json;.",
     "main.py"
 )
+
+# Fail the build instead of shipping an exe whose OCR imports are
+# missing. The windowed exe reports the result via its exit code.
+function Test-OverlayExe {
+    param([Parameter(Mandatory = $true)][string]$ExePath)
+    Write-Host "==> Self-test $ExePath --self-test-ocr"
+    $proc = Start-Process -FilePath $ExePath -ArgumentList "--self-test-ocr" -Wait -PassThru -NoNewWindow
+    if ($proc.ExitCode -ne 0) {
+        throw "exe self-test failed (exit code $($proc.ExitCode)): $ExePath"
+    }
+}
+Test-OverlayExe -ExePath "dist\TFT-Augment-Overlay.exe"
 
 # Step 4: Bundle Tesseract OCR with Korean data
 Invoke-Checked -Label "Install Tesseract OCR" -FilePath "choco" -Arguments @("install", "tesseract", "-y", "--no-progress")
@@ -86,6 +114,9 @@ if (-not (Test-Path $kor)) {
 Copy-Item "README.md" "package\" -Force
 Copy-Item "patch_data.json" "package\" -Force
 Copy-Item "TFT-Update-Repair.bat" "package\" -Force
+# Second self-test with the bundled tesseract beside the exe, the
+# same layout the user runs.
+Test-OverlayExe -ExePath "package\TFT-Augment-Overlay.exe"
 $BuildNumber | Set-Content "package\version.txt"
 
 # Manifest for the startup patcher: verify the downloaded package and

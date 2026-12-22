@@ -22,6 +22,21 @@ if "--apply-update" in sys.argv:
 import queue
 import threading
 
+# OCR 모듈은 함수 안이 아니라 모듈 맨 위에서 불러온다.
+# 함수 안 지역 import만 있으면 PyInstaller 수집에서 빠질 수 있어
+# 실기기에서 'mss, Pillow 설치 필요' 오류가 났다(build-47/48).
+# 실패해도 창은 뜨게 하고, 실제 예외를 그대로 화면·로그에 남긴다.
+try:
+    import mss
+    import pytesseract
+    from PIL import Image, ImageFilter, ImageOps, ImageStat
+    _OCR_IMPORT_ERROR = None
+except Exception as _ocr_exc:  # 번들 누락·DLL 오류 등
+    mss = None
+    pytesseract = None
+    Image = ImageFilter = ImageOps = ImageStat = None
+    _OCR_IMPORT_ERROR = _ocr_exc
+
 try:
     # 화면 배율(125%·150%)에서도 캡처 좌표와 배지 좌표가 어긋나지 않게
     # 프로세스를 DPI 인식 상태로 만든다 (Windows 전용, 실패해도 무시).
@@ -237,15 +252,10 @@ def ocr_screen():
     크기가 게임 화면과 다르면 엉뚱한 모니터를 잡은 것이다.
     """
     debug = {}
-    try:
-        import mss
-        from PIL import Image, ImageFilter, ImageOps, ImageStat
-    except ImportError:
-        return None, "mss, Pillow 설치 필요: pip install -r requirements.txt", [], [], debug
-    try:
-        import pytesseract
-    except ImportError:
-        return None, "pytesseract와 Tesseract OCR 프로그램 설치 필요", [], [], debug
+    if _OCR_IMPORT_ERROR is not None:
+        # 사용자에게 pip 설치를 시키지 않는다. 번들 결함이면
+        # 실제 예외가 보여야 다음 빌드에서 고칠 수 있다.
+        return None, f"OCR 모듈 번들 오류: {_OCR_IMPORT_ERROR!r}", [], [], debug
     # exe 옆에 동봉된 Tesseract 우선, 없으면 Windows 기본 설치 경로
     import os
     import sys
@@ -259,7 +269,12 @@ def ocr_screen():
             pytesseract.pytesseract.tesseract_cmd = cand
             tessdata = os.path.join(os.path.dirname(cand), "tessdata")
             if os.path.isdir(tessdata):
-                os.environ.setdefault("TESSDATA_PREFIX", tessdata)
+                # 옛 환경변수가 남아 있으면 엉뚱한 언어 데이터를
+                # 보므로 동봉 폴더로 강제한다.
+                os.environ["TESSDATA_PREFIX"] = tessdata
+            debug["tessdata"] = tessdata
+            debug["kor_traineddata"] = os.path.isfile(
+                os.path.join(tessdata, "kor.traineddata"))
             break
     debug["tesseract"] = tess_cmd or "못 찾음"
     region = cfg.get("scan_region", {})
@@ -973,8 +988,39 @@ class App(tk.Tk):
                    f"가치 {scoring.value_tier(cfg, r['ratio']) or 'B(추정)'}"])
 
 
+def _self_test_ocr():
+    """빌드 검증용: OCR 모듈 번들과 동봉 tesseract를 확인한다.
+
+    build.ps1이 exe를 이 옵션으로 실행해 종료 코드로 판정한다.
+    번들이 빠진 exe는 릴리스로 나가지 못하게 막는 장치다.
+    """
+    import os
+    if _OCR_IMPORT_ERROR is not None:
+        print(f"self-test FAIL import: {_OCR_IMPORT_ERROR!r}")
+        return 2
+    print(f"self-test import ok mss={getattr(mss, '__version__', '?')} "
+          f"Pillow={Image.__name__} pytesseract ok")
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    tess = os.path.join(exe_dir, "tesseract", "tesseract.exe")
+    if os.path.isdir(os.path.join(exe_dir, "tesseract")):
+        kor = os.path.join(exe_dir, "tesseract", "tessdata",
+                           "kor.traineddata")
+        if not (os.path.isfile(tess) and os.path.isfile(kor)):
+            print("self-test FAIL bundled tesseract/kor missing")
+            return 3
+        print("self-test bundled tesseract ok")
+    return 0
+
+
 if __name__ == "__main__":
-    if not updater.acquire_single_instance():
+    if "--self-test-ocr" in sys.argv:
+        raise SystemExit(_self_test_ocr())
+    # 패치 도우미가 다시 켠 경우 옛 프로세스가 아직 종료 중일 수
+    # 있어 단일 실행 잠금을 잠깐 기다린다. 안 기다리면 새 버전이
+    # '이미 실행 중'으로 조용히 꺼진다.
+    _wait = 15 if ("--patched" in sys.argv
+                   or "--update-failed" in sys.argv) else 0
+    if not updater.acquire_single_instance(wait_seconds=_wait):
         updater.log("이미 실행 중이라 두 번째 실행을 종료합니다")
         raise SystemExit(0)
     _should_exit, _startup_status = run_startup_patch()

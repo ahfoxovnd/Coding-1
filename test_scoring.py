@@ -562,6 +562,19 @@ try:
         _updater.BUILD_VERSION = "build-40"
         assert _updater.current_version(_td) == "build-40"
 
+        # 자식 exe 환경에서 PyInstaller _MEI 흔적이 빠져야 부모
+        # 임시 폴더 삭제가 막히지 않는다(실기기 교체 실패 원인).
+        _os.environ["_PYI_APPLICATION_HOME_DIR"] = "C:\\Temp\\_MEI1"
+        _os.environ["_MEIPASS2"] = "C:\\Temp\\_MEI1"
+        try:
+            _env = _updater.clean_child_env()
+            assert "_PYI_APPLICATION_HOME_DIR" not in _env
+            assert "_MEIPASS2" not in _env
+            assert _env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+        finally:
+            _os.environ.pop("_PYI_APPLICATION_HOME_DIR", None)
+            _os.environ.pop("_MEIPASS2", None)
+
         # 깨진 zip(digest 불일치)은 교체 전에 거부한다.
         _zip = _os.path.join(_td, "update.zip")
         with open(_zip, "wb") as _f:
