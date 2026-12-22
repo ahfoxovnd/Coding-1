@@ -133,7 +133,7 @@ class PatchWindow(tk.Tk):
                     release,
                     progress=lambda p: self._set(
                         f"새 패치 {tag} 다운로드 중… {p}%", p))
-                self._set(f"새 패치 {tag} 교체 중…", 100)
+                self._set(f"새 패치 {tag} 교체 도우미 시작 확인 중…", 100)
                 if updater.launch_helper(extract_dir, tag):
                     self._finish(f"패치 {tag} 교체 후 다시 실행합니다",
                                  should_exit=True)
@@ -595,6 +595,9 @@ class App(tk.Tk):
         self.refresh()
         self.after(300, self._tick)
         self.after(200, self._poll_queue)
+        # 창이 실제로 떴음을 교체 도우미에게 알린다. 신호가 없으면
+        # 도우미가 옛 버전으로 롤백해 다시 켠다.
+        updater.write_ready_marker()
 
     def _apply_theme(self):
         """팝업을 TFT 카드 느낌의 다크 네이비 + 골드 테마로 꾸민다."""
@@ -1060,12 +1063,15 @@ if __name__ == "__main__":
     # 패치 도우미가 다시 켠 경우 옛 프로세스가 아직 종료 중일 수
     # 있어 단일 실행 잠금을 잠깐 기다린다. 안 기다리면 새 버전이
     # '이미 실행 중'으로 조용히 꺼진다.
-    _wait = 15 if ("--patched" in sys.argv
+    _wait = 30 if ("--patched" in sys.argv
                    or "--update-failed" in sys.argv) else 0
     if not updater.acquire_single_instance(wait_seconds=_wait):
         updater.log("이미 실행 중이라 두 번째 실행을 종료합니다")
         raise SystemExit(0)
     _should_exit, _startup_status = run_startup_patch()
     if _should_exit:
+        # 부트로더 정리가 늦어져도 재실행된 새 버전이 단일 실행
+        # 잠금에 막히지 않게 먼저 놓는다.
+        updater.release_single_instance()
         raise SystemExit(0)
     App(_startup_status).mainloop()

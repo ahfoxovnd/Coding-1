@@ -683,6 +683,108 @@ try:
             _updater._get_json = _real_get_json
             _updater._latest_tag_via_redirect = _real_redirect
             _updater.log = _real_log
+        # 도우미 시작 신호가 없으면 부모가 종료하지 않고 옛 버전으로
+        # 실행해야 한다(다운로드·도우미 시작만 반복되는 루프 방지).
+        _extract3 = _os.path.join(_td, "extract3")
+        _os.makedirs(_extract3, exist_ok=True)
+        with open(_os.path.join(_extract3, _updater.EXE_NAME), "w",
+                  encoding="utf-8") as _f:
+            _f.write("helper")
+        _real_popen = _updater.subprocess.Popen
+        _real_frozen = getattr(_updater.sys, "frozen", False)
+        _real_app_dir = _updater.app_dir
+        _real_log2 = _updater.log
+        _real_start_timeout = _updater.HELPER_START_TIMEOUT
+        _updater.log = lambda *a, **kw: None
+        _updater.app_dir = lambda: _target
+        _updater.sys.frozen = True
+        _updater.HELPER_START_TIMEOUT = 1
+
+        class _DeadProc:
+            pid = 424242
+            def poll(self):
+                return 1
+
+        class _AliveProc:
+            pid = 424243
+            def poll(self):
+                return None
+
+        try:
+            _updater.subprocess.Popen = lambda *a, **kw: _DeadProc()
+            assert _updater.launch_helper(_extract3, "build-44") is False
+            assert _updater.read_status(
+                _target, "cancel.json")["tag"] == "build-44"
+
+            def _starting_popen(args, **kw):
+                _token = args[args.index("--update-token") + 1]
+                _updater.write_status(
+                    _target, "helper-started.json",
+                    {"token": _token, "tag": "build-44"})
+                return _AliveProc()
+            _updater.subprocess.Popen = _starting_popen
+            assert _updater.launch_helper(_extract3, "build-44") is True
+        finally:
+            _updater.subprocess.Popen = _real_popen
+            _updater.sys.frozen = _real_frozen
+            _updater.app_dir = _real_app_dir
+            _updater.log = _real_log2
+            _updater.HELPER_START_TIMEOUT = _real_start_timeout
+
+        # 재실행 준비 신호: 신호가 오면 성공, 프로세스가 죽으면 실패.
+        _real_launch_target = _updater._launch_target
+        _updater.log = lambda *a, **kw: None
+        try:
+            def _ready_launch(target_dir, flag, tag):
+                _updater.write_status(target_dir, "ready.json",
+                                      {"build": tag})
+                return _AliveProc()
+            _updater._launch_target = _ready_launch
+            assert _updater._launch_and_wait_ready(
+                _target, "--patched", "build-44",
+                expect_build="build-44", timeout=2) is True
+            _updater._launch_target = lambda *a: _DeadProc()
+            assert _updater._launch_and_wait_ready(
+                _target, "--patched", "build-44",
+                expect_build="build-44", timeout=2) is False
+        finally:
+            _updater._launch_target = _real_launch_target
+            _updater.log = _real_log2
+
+        # 교체는 됐지만 새 버전이 안 뜨면 옛 버전으로 롤백·재실행.
+        _target3 = _os.path.join(_td, "target3")
+        _make_pkg(_target3, "old-exe", "old-data", "same-tess")
+        with open(_os.path.join(_target3, "version.txt"), "w",
+                  encoding="utf-8") as _f:
+            _f.write("build-40\n")
+        _real_ensure = _updater._ensure_parent_gone
+        _real_wait_ready = _updater._launch_and_wait_ready
+        _updater._ensure_parent_gone = lambda *a: None
+        _updater.log = lambda *a, **kw: None
+        _ready_calls = []
+        def _fake_wait_ready(target_dir, flag, tag, expect_build=None,
+                             timeout=60):
+            _ready_calls.append(flag)
+            return flag == "--update-failed"
+        _updater._launch_and_wait_ready = _fake_wait_ready
+        try:
+            _rc = _updater.apply_update_cli(
+                ["--target-dir", _target3, "--extract-dir", _extract,
+                 "--tag", "build-44", "--parent-pid", "0",
+                 "--update-token", "tok-test"])
+            assert _rc == 1
+            assert _ready_calls == ["--patched", "--update-failed"]
+            assert open(_os.path.join(
+                _target3, _updater.EXE_NAME),
+                encoding="utf-8").read() == "old-exe"
+            assert open(_os.path.join(
+                _target3, "version.txt"),
+                encoding="utf-8").read().strip() == "build-40"
+        finally:
+            _updater._ensure_parent_gone = _real_ensure
+            _updater._launch_and_wait_ready = _real_wait_ready
+            _updater.log = _real_log2
+
 finally:
     _updater.BUILD_VERSION = _old_build
 print("실행 처음 패처·해시 검증·롤백 테스트 통과")

@@ -43,6 +43,13 @@ CHECK_ATTEMPTS = 3
 DOWNLOAD_TIMEOUT = 120
 LAST_ERROR = None
 _MUTEX_HANDLE = None
+_HELPER_MUTEX_HANDLE = None
+_LAST_APPLY_BACKUP = None
+MUTEX_NAME = "TFT-Augment-Overlay-single-instance"
+HELPER_MUTEX_NAME = "TFT-Augment-Overlay-update-helper"
+STATUS_DIR_NAME = "_update_status"
+HELPER_START_TIMEOUT = 25
+READY_TIMEOUT = 60
 
 
 def app_dir():
@@ -107,27 +114,30 @@ def clean_child_env():
     return env
 
 
-def acquire_single_instance(wait_seconds=0):
+def acquire_single_instance(wait_seconds=0, name=None):
     """Windows에서 오버레이가 두 개 떠서 패치 교체를 막지 않게 한다.
 
     wait_seconds가 있으면 옛 프로세스가 종료하며 잠금을 놓을
     때까지 기다린다(패치 뒤 재실행용).
     """
-    global _MUTEX_HANDLE
+    global _MUTEX_HANDLE, _HELPER_MUTEX_HANDLE
     if os.name != "nt":
         return True
+    mutex_name = name or MUTEX_NAME
     try:
         import ctypes
         kernel32 = ctypes.windll.kernel32
         deadline = time.time() + max(0, wait_seconds)
         while True:
-            handle = kernel32.CreateMutexW(
-                None, False, "TFT-Augment-Overlay-single-instance")
+            handle = kernel32.CreateMutexW(None, False, mutex_name)
             if not handle:
                 return True
             # ERROR_ALREADY_EXISTS = 183
             if kernel32.GetLastError() != 183:
-                _MUTEX_HANDLE = handle
+                if mutex_name == HELPER_MUTEX_NAME:
+                    _HELPER_MUTEX_HANDLE = handle
+                else:
+                    _MUTEX_HANDLE = handle
                 return True
             kernel32.CloseHandle(handle)
             if time.time() >= deadline:
@@ -135,6 +145,116 @@ def acquire_single_instance(wait_seconds=0):
             time.sleep(0.5)
     except Exception:
         return True
+
+
+def release_single_instance():
+    """교체 도우미를 띄운 부모가 종료 전에 단일 실행 잠금을 놓는다.
+
+    부모 부트로더가 임시 폴더 정리 경고 등에 걸려 프로세스가
+    남아 있어도, 재실행된 새 버전이 '이미 실행 중'으로 조용히
+    꺼지지 않게 하기 위해서다.
+    """
+    global _MUTEX_HANDLE
+    if _MUTEX_HANDLE and os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.CloseHandle(_MUTEX_HANDLE)
+        except Exception:
+            pass
+    _MUTEX_HANDLE = None
+
+
+def wait_single_instance_released(timeout=30):
+    """단일 실행 뮤텍스가 사라질 때까지 기다린다(재실행 전 확인)."""
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        deadline = time.time() + max(0, timeout)
+        while True:
+            # SYNCHRONIZE = 0x00100000. OpenMutex는 소유하지 않고
+            # 존재 여부만 확인한다.
+            handle = kernel32.OpenMutexW(0x00100000, False, MUTEX_NAME)
+            if not handle:
+                return True
+            kernel32.CloseHandle(handle)
+            if time.time() >= deadline:
+                return False
+            time.sleep(0.5)
+    except Exception:
+        return True
+
+
+# ---- 상태 신호 파일 -------------------------------------------------
+# 부모·도우미·재실행된 오버레이가 서로 살아 있는지 확인하는
+# 유일한 통로다. 신호 없이 부모가 먼저 꺼지면 도우미가 시작조차
+# 못 했을 때 아무것도 안 뜨는 상태가 된다(실기기 확인).
+
+def _status_path(target_dir, name):
+    return os.path.join(target_dir, STATUS_DIR_NAME, name)
+
+
+def write_status(target_dir, name, data):
+    try:
+        path = _status_path(target_dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        payload = dict(data or {})
+        payload.setdefault("pid", os.getpid())
+        payload.setdefault("build", current_version(target_dir))
+        payload.setdefault("time", datetime.now().isoformat(
+            timespec="seconds"))
+        tmp = path + f".tmp-{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
+
+
+def read_status(target_dir, name):
+    try:
+        with open(_status_path(target_dir, name), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def clear_status(target_dir, name):
+    try:
+        os.remove(_status_path(target_dir, name))
+    except OSError:
+        pass
+
+
+def wait_status(target_dir, name, timeout, match=None, proc=None):
+    """신호 파일을 기다린다. 프로세스가 먼저 죽으면 빨리 포기한다."""
+    deadline = time.time() + max(0, timeout)
+    dead_since = None
+    while True:
+        data = read_status(target_dir, name)
+        if data and all(data.get(k) == v
+                        for k, v in (match or {}).items()):
+            return data
+        if proc is not None and proc.poll() is not None:
+            if dead_since is None:
+                dead_since = time.time()
+            elif time.time() - dead_since > 3:
+                return None
+        if time.time() >= deadline:
+            return None
+        time.sleep(0.2)
+
+
+def write_ready_marker(base=None):
+    """오버레이 창이 실제로 떴음을 도우미에게 알린다."""
+    target = base or app_dir()
+    flags = [a for a in sys.argv[1:] if a.startswith("--")]
+    return write_status(target, "ready.json",
+                        {"build": current_version(target),
+                         "flags": flags})
 
 
 def sha256_file(path):
@@ -382,26 +502,46 @@ def download_release(release, progress=None):
 
 
 def launch_helper(extract_dir, tag):
-    """내려받은 새 exe를 교체 도우미로 띄운다.
+    """내려받은 새 exe를 교체 도우미로 띄우고 시작 신호를 확인한다.
 
     배치 파일 인코딩·백신 차단을 피하고, 교체 로직도 새 버전
-    코드로 실행하기 위해서다. 호출한 쪽은 True면 바로 종료해야
-    도우미가 잠금 해제를 기다렸다가 교체할 수 있다.
+    코드로 실행하기 위해서다. 도우미가 시작 신호를 보내기 전에는
+    부모가 종료하면 안 된다. 도우미가 시작조차 못 했는데 부모만
+    꺼지면 아무것도 안 뜨고, 다시 누를 때마다 다운로드·도우미
+    시작만 반복되는 루프가 된다(실기기 update_log 확인).
+    신호가 없으면 취소 신호를 남기고 False를 돌려줘 부모가
+    옛 버전으로 계속 실행하게 한다.
     """
     helper = os.path.join(extract_dir, EXE_NAME)
     if not getattr(sys, "frozen", False) or not os.path.isfile(helper):
         log("교체 도우미를 띄울 수 없습니다 (개발 실행이거나 exe 없음)")
         return False
+    target_dir = app_dir()
+    token = f"{os.getpid()}-{int(time.time() * 1000)}"
+    for name in ("helper-started.json", "cancel.json", "ready.json"):
+        clear_status(target_dir, name)
     args = [helper, "--apply-update",
-            "--target-dir", app_dir(),
+            "--target-dir", target_dir,
             "--extract-dir", extract_dir,
             "--tag", tag,
-            "--parent-pid", str(os.getpid())]
-    subprocess.Popen(args, cwd=extract_dir, env=clean_child_env(),
-                     close_fds=True,
-                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    log(f"교체 도우미 시작 latest={tag}")
-    return True
+            "--parent-pid", str(os.getpid()),
+            "--update-token", token]
+    proc = subprocess.Popen(args, cwd=extract_dir, env=clean_child_env(),
+                            close_fds=True,
+                            creationflags=getattr(
+                                subprocess, "CREATE_NO_WINDOW", 0))
+    log(f"교체 도우미 시작 latest={tag} helper_pid={proc.pid}")
+    started = wait_status(target_dir, "helper-started.json",
+                          HELPER_START_TIMEOUT,
+                          match={"token": token, "tag": tag}, proc=proc)
+    if started:
+        log(f"교체 도우미 시작 확인 latest={tag}")
+        return True
+    write_status(target_dir, "cancel.json",
+                 {"token": token, "tag": tag})
+    log(f"교체 도우미 시작 신호 없음 latest={tag} "
+        f"helper_exit={proc.poll()} · 옛 버전으로 실행")
+    return False
 
 
 def _wait_for_pid(pid, timeout=30):
@@ -429,6 +569,122 @@ def _wait_for_pid(pid, timeout=30):
         except (OSError, ValueError):
             return
         time.sleep(0.2)
+
+
+def _process_image_name(pid):
+    """Windows에서 pid의 실행 파일 이름. 확인 못 하면 None."""
+    if os.name != "nt" or not pid:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.windll.kernel32
+        # PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return None
+        try:
+            buf = ctypes.create_unicode_buffer(32768)
+            size = wintypes.DWORD(len(buf))
+            if kernel32.QueryFullProcessImageNameW(
+                    handle, 0, buf, ctypes.byref(size)):
+                return os.path.basename(buf.value)
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        pass
+    return None
+
+
+def _parent_pid(pid):
+    """Windows Toolhelp 스냅샷으로 부모 pid를 찾는다."""
+    if os.name != "nt" or not pid:
+        return 0
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD),
+                        ("cntUsage", wintypes.DWORD),
+                        ("th32ProcessID", wintypes.DWORD),
+                        ("th32DefaultHeapID", ctypes.POINTER(
+                            ctypes.c_ulong)),
+                        ("th32ModuleID", wintypes.DWORD),
+                        ("cntThreads", wintypes.DWORD),
+                        ("th32ParentProcessID", wintypes.DWORD),
+                        ("pcPriClassBase", ctypes.c_long),
+                        ("dwFlags", wintypes.DWORD),
+                        ("szExeFile", wintypes.WCHAR * 260)]
+
+        kernel32 = ctypes.windll.kernel32
+        # TH32CS_SNAPPROCESS = 0x2
+        snap = kernel32.CreateToolhelp32Snapshot(0x2, 0)
+        if not snap or snap == -1:
+            return 0
+        try:
+            entry = PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(entry)
+            ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
+            while ok:
+                if entry.th32ProcessID == int(pid):
+                    return int(entry.th32ParentProcessID)
+                ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snap)
+    except Exception:
+        pass
+    return 0
+
+
+def _kill_process_tree(pid):
+    """우리 exe 프로세스 트리만 강제 종료한다."""
+    if not pid or pid == os.getpid():
+        return False
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(int(pid)), "/T", "/F"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=15,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return True
+        except Exception:
+            return False
+    try:
+        os.kill(int(pid), 9)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _ensure_parent_gone(parent_pid, target_dir, tag):
+    """부모 종료를 기다리고, 안 끝나면 우리 exe만 강제 종료한다.
+
+    부모가 패치 창을 닫고도 프로세스가 남아 있으면 exe 잠금과
+    단일 실행 뮤텍스를 계속 쥐어 교체가 끝나지 않는다. 부모
+    pid와 그 부트로더(pid의 부모) 모두 실행 파일 이름이 우리
+    exe일 때만 종료해 엉뚱한 프로세스를 건드리지 않는다.
+    """
+    _wait_for_pid(parent_pid, timeout=15)
+    if not parent_pid or _process_image_name(parent_pid) is None:
+        # 이미 종료했거나 확인할 수 없으면 잠금 대기로 넘어간다.
+        if os.name != "nt":
+            return
+        try:
+            os.kill(int(parent_pid), 0)
+        except (OSError, ValueError):
+            return
+        if _process_image_name(parent_pid) is None:
+            return
+    log(f"부모 프로세스가 안 끝나 강제 종료 latest={tag} "
+        f"parent_pid={parent_pid}", base=target_dir)
+    bootloader = _parent_pid(parent_pid)
+    if bootloader and _process_image_name(bootloader) == EXE_NAME:
+        _kill_process_tree(bootloader)
+    if _process_image_name(parent_pid) == EXE_NAME:
+        _kill_process_tree(parent_pid)
+    _wait_for_pid(parent_pid, timeout=10)
 
 
 def _wait_unlocked(path, timeout=60):
@@ -494,6 +750,9 @@ def apply_update_files(target_dir, extract_dir, tag):
         raise ValueError("패치 패키지에 실행 파일이 없습니다")
     backup_dir, backed = _backup_files(target_dir, names)
     tesseract_backup = None
+    global _LAST_APPLY_BACKUP
+    _LAST_APPLY_BACKUP = {"backup_dir": backup_dir, "backed": backed,
+                          "names": names, "tesseract_backup": None}
     try:
         for name in present:
             if name == "version.txt":
@@ -517,6 +776,7 @@ def apply_update_files(target_dir, extract_dir, tag):
             if os.path.isdir(old_tess):
                 tesseract_backup = os.path.join(
                     backup_dir, "tesseract")
+                _LAST_APPLY_BACKUP["tesseract_backup"] = tesseract_backup
                 os.replace(old_tess, tesseract_backup)
             os.replace(staging_tess, old_tess)
         if manifest.get("exe_sha256"):
@@ -546,9 +806,75 @@ def apply_update_files(target_dir, extract_dir, tag):
 
 def _launch_target(target_dir, flag, tag):
     exe = os.path.join(target_dir, EXE_NAME)
-    subprocess.Popen([exe, flag, tag], cwd=target_dir,
-                     env=clean_child_env(), close_fds=True,
-                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return subprocess.Popen([exe, flag, tag], cwd=target_dir,
+                            env=clean_child_env(), close_fds=True,
+                            creationflags=getattr(
+                                subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def _launch_and_wait_ready(target_dir, flag, tag, expect_build=None,
+                           timeout=READY_TIMEOUT):
+    """대상을 켜고 오버레이 창이 실제로 떴는지 신호로 확인한다.
+
+    켜자마자 죽거나 신호가 없으면 그 프로세스를 정리하고 False.
+    교체 성공을 파일 복사만으로 판단하면 새 exe가 시작에서
+    죽어도 아무것도 안 뜨는 상태가 된다.
+    """
+    clear_status(target_dir, "ready.json")
+    wait_single_instance_released(timeout=30)
+    proc = _launch_target(target_dir, flag, tag)
+    log(f"재실행 시작 flag={flag} latest={tag} pid={proc.pid}",
+        base=target_dir)
+    match = {"build": expect_build} if expect_build else None
+    ready = wait_status(target_dir, "ready.json", timeout,
+                        match=match, proc=proc)
+    if ready:
+        log(f"재실행 확인 flag={flag} build={ready.get('build')}",
+            base=target_dir)
+        return True
+    log(f"재실행 신호 없음 flag={flag} latest={tag} "
+        f"exit={proc.poll()}", base=target_dir)
+    if proc.poll() is None:
+        _kill_process_tree(proc.pid)
+    return False
+
+
+def _relaunch_old(target_dir, tag):
+    """옛 버전을 다시 켠다. 한 번 실패하면 한 번 더 시도한다."""
+    for attempt in (1, 2):
+        try:
+            if _launch_and_wait_ready(target_dir, "--update-failed", tag):
+                return True
+        except Exception as e:
+            log(f"옛 버전 재실행 실패({attempt}차): {e}",
+                base=target_dir)
+    return False
+
+
+def rollback_last_apply(target_dir):
+    """준비 신호 확인에 실패한 교체를 백업으로 되돌린다."""
+    info = _LAST_APPLY_BACKUP or {}
+    backup_dir = info.get("backup_dir")
+    if not backup_dir or not os.path.isdir(backup_dir):
+        raise RuntimeError("롤백할 백업이 없습니다")
+    _wait_unlocked(os.path.join(target_dir, EXE_NAME), timeout=30)
+    _rollback(target_dir, backup_dir, info.get("backed") or [])
+    for name in info.get("names") or []:
+        if name not in (info.get("backed") or []):
+            try:
+                os.remove(os.path.join(target_dir, name))
+            except OSError:
+                pass
+    try:
+        os.remove(os.path.join(target_dir, "update_state.json"))
+    except OSError:
+        pass
+    tesseract_backup = info.get("tesseract_backup")
+    if tesseract_backup and os.path.isdir(tesseract_backup):
+        old_tess = os.path.join(target_dir, "tesseract")
+        if os.path.isdir(old_tess):
+            shutil.rmtree(old_tess, ignore_errors=True)
+        os.replace(tesseract_backup, old_tess)
 
 
 def apply_update_cli(argv):
@@ -564,23 +890,56 @@ def apply_update_cli(argv):
     target_dir = opts.get("target-dir") or app_dir()
     extract_dir = opts.get("extract-dir") or ""
     tag = opts.get("tag") or "unknown"
+    token = opts.get("update-token") or ""
     parent_pid = int(opts.get("parent-pid") or 0)
-    log(f"교체 시작 latest={tag}", base=target_dir)
+    # 부모가 종료해도 되는지 판단할 시작 신호를 가장 먼저 남긴다.
+    write_status(target_dir, "helper-started.json",
+                 {"token": token, "tag": tag})
+    log(f"교체 시작 latest={tag} parent_pid={parent_pid}",
+        base=target_dir)
+    # 반복 실행으로 도우미가 쌓이면 같은 파일을 두고 경쟁해
+    # 교체가 끝나지 않는다. 도우미는 한 번에 하나만 돈다.
+    if not acquire_single_instance(wait_seconds=120,
+                                   name=HELPER_MUTEX_NAME):
+        log(f"다른 교체 도우미가 실행 중이라 종료 latest={tag}",
+            base=target_dir)
+        return 2
+    cancel = read_status(target_dir, "cancel.json") or {}
+    if token and cancel.get("token") == token:
+        log(f"부모가 옛 버전 실행을 택해 교체 취소 latest={tag}",
+            base=target_dir)
+        return 2
     try:
-        _wait_for_pid(parent_pid)
-        _wait_unlocked(os.path.join(target_dir, EXE_NAME))
+        _ensure_parent_gone(parent_pid, target_dir, tag)
+        cancel = read_status(target_dir, "cancel.json") or {}
+        if token and cancel.get("token") == token:
+            log(f"교체 취소 신호 확인 latest={tag}", base=target_dir)
+            return 2
+        _wait_unlocked(os.path.join(target_dir, EXE_NAME), timeout=30)
+        log(f"파일 잠금 해제 확인 latest={tag}", base=target_dir)
         apply_update_files(target_dir, extract_dir, tag)
     except Exception as e:
         log(f"교체 실패, 옛 버전 유지 latest={tag}: {e}",
             base=target_dir)
-        try:
-            _launch_target(target_dir, "--update-failed", tag)
-        except Exception as launch_error:
-            log(f"옛 버전 재실행 실패: {launch_error}", base=target_dir)
+        _relaunch_old(target_dir, tag)
         return 1
     log(f"교체 성공 latest={tag}", base=target_dir)
-    _launch_target(target_dir, "--patched", tag)
-    return 0
+    try:
+        if _launch_and_wait_ready(target_dir, "--patched", tag,
+                                  expect_build=tag):
+            return 0
+    except Exception as e:
+        log(f"새 버전 재실행 실패 latest={tag}: {e}", base=target_dir)
+    # 새 버전이 실제로 뜨지 않으면 옛 버전으로 되돌려 켠다.
+    # 패치 실패가 실행 불가로 이어지면 안 된다.
+    try:
+        rollback_last_apply(target_dir)
+        log(f"새 버전 실행 실패로 옛 버전 롤백 latest={tag}",
+            base=target_dir)
+    except Exception as e:
+        log(f"롤백 실패 latest={tag}: {e}", base=target_dir)
+    _relaunch_old(target_dir, tag)
+    return 1
 
 
 def cleanup_stale_updates():
