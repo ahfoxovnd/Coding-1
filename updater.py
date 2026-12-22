@@ -894,6 +894,22 @@ def rollback_last_apply(target_dir):
 
 
 def apply_update_cli(argv, progress=None):
+    try:
+        return _apply_update_cli(argv, progress=progress)
+    finally:
+        # 도우미 뮤텍스를 놓지 않으면 같은 프로세스의 다음 교체
+        # 시도(CI 테스트 포함)가 이미 실행 중으로 막힌다.
+        global _HELPER_MUTEX_HANDLE
+        if _HELPER_MUTEX_HANDLE and os.name == "nt":
+            try:
+                import ctypes
+                ctypes.windll.kernel32.CloseHandle(_HELPER_MUTEX_HANDLE)
+            except Exception:
+                pass
+        _HELPER_MUTEX_HANDLE = None
+
+
+def _apply_update_cli(argv, progress=None):
     def _progress(percent, text):
         if progress:
             try:
