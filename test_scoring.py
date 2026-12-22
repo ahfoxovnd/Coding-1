@@ -763,7 +763,7 @@ try:
         _updater.log = lambda *a, **kw: None
         _ready_calls = []
         def _fake_wait_ready(target_dir, flag, tag, expect_build=None,
-                             timeout=60):
+                             timeout=60, progress=None):
             _ready_calls.append(flag)
             return flag == "--update-failed"
         _updater._launch_and_wait_ready = _fake_wait_ready
@@ -784,6 +784,36 @@ try:
             _updater._ensure_parent_gone = _real_ensure
             _updater._launch_and_wait_ready = _real_wait_ready
             _updater.log = _real_log2
+
+        # 진행률은 전체 과정 기준: 교체·재실행 확인 전에는 100%가
+        # 아니고, 준비 신호가 온 뒤에만 100%가 된다.
+        _target4 = _os.path.join(_td, "target4")
+        _make_pkg(_target4, "old-exe", "old-data", "same-tess")
+        with open(_os.path.join(_target4, "version.txt"), "w",
+                  encoding="utf-8") as _f:
+            _f.write("build-40\n")
+        _progress_seen = []
+        _updater._ensure_parent_gone = lambda *a: None
+        _updater.log = lambda *a, **kw: None
+        _updater._launch_target = _ready_launch
+        try:
+            _rc = _updater.apply_update_cli(
+                ["--target-dir", _target4, "--extract-dir", _extract,
+                 "--tag", "build-44", "--parent-pid", "0",
+                 "--update-token", "tok-progress"],
+                progress=lambda p, t: _progress_seen.append(p))
+            assert _rc == 0
+            assert _progress_seen[0] == 70
+            assert _progress_seen[-1] == 100
+            assert all(p < 100 for p in _progress_seen[:-1]), _progress_seen
+            assert _progress_seen == sorted(_progress_seen), _progress_seen
+        finally:
+            _updater._ensure_parent_gone = _real_ensure
+            _updater._launch_target = _real_launch_target
+            _updater.log = _real_log2
+        _main_src2 = open("main.py", encoding="utf-8").read()
+        assert "p * 60 // 100" in _main_src2
+        assert "교체 도우미 시작 확인 중… 68%" in _main_src2
 
 finally:
     _updater.BUILD_VERSION = _old_build

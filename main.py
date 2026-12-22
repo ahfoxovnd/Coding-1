@@ -17,7 +17,67 @@ import sys
 # Tk·점수 모듈을 불러오기 전에 갈라야 도우미가 가볍고 안전하다.
 if "--apply-update" in sys.argv:
     import updater as _updater
-    raise SystemExit(_updater.apply_update_cli(sys.argv[1:]))
+
+    def _run_helper_with_progress():
+        """교체 도우미 진행 창.
+
+        진행률은 다운로드만이 아니라 검증·교체·재실행까지 전체
+        과정 기준이다. 교체와 재실행 확인이 끝나기 전에는 100%가
+        되지 않고, 100%가 되면 오버레이가 이미 켜진 상태다.
+        """
+        import threading as _threading
+        import tkinter as _tk
+        from tkinter import ttk as _ttk
+        root = _tk.Tk()
+        root.title("TFT 증강 가치 패치")
+        root.attributes("-topmost", True)
+        root.configure(bg="#0b1220")
+        root.resizable(False, False)
+        _w, _h = 380, 150
+        _x = max(0, (root.winfo_screenwidth() - _w) // 2)
+        _y = max(0, (root.winfo_screenheight() - _h) // 3)
+        root.geometry(f"{_w}x{_h}+{_x}+{_y}")
+        status = _tk.Label(root, text="패치 교체 준비 중… 70%",
+                           bg="#0b1220", fg="#e8eefc",
+                           font=("Malgun Gothic", 11, "bold"), anchor="w")
+        status.pack(fill="x", padx=16, pady=(16, 4))
+        detail = _tk.Label(root, text="교체가 끝나면 바로 실행됩니다",
+                           bg="#0b1220", fg="#9fb0cc",
+                           font=("Malgun Gothic", 8), anchor="w")
+        detail.pack(fill="x", padx=16)
+        bar = _ttk.Progressbar(root, orient="horizontal",
+                               mode="determinate", maximum=100, value=70)
+        bar.pack(fill="x", padx=16, pady=14)
+        result = {}
+
+        def progress(percent, text):
+            def apply():
+                bar.config(value=percent)
+                status.config(text=f"{text} {percent}%")
+            root.after(0, apply)
+
+        def work():
+            try:
+                result["rc"] = _updater.apply_update_cli(
+                    sys.argv[1:], progress=progress)
+            except Exception as _e:
+                _updater.log(f"교체 도우미 오류: {_e!r}")
+                result["rc"] = 1
+            root.after(600 if result.get("rc") == 0 else 1200,
+                       root.destroy)
+
+        root.after(50, lambda: _threading.Thread(
+            target=work, daemon=True).start())
+        root.mainloop()
+        return result.get("rc", 1)
+
+    try:
+        raise SystemExit(_run_helper_with_progress())
+    except SystemExit:
+        raise
+    except Exception:
+        # 진행 창을 못 띄워도 교체 자체는 진행한다.
+        raise SystemExit(_updater.apply_update_cli(sys.argv[1:]))
 
 import queue
 import threading
@@ -127,13 +187,19 @@ class PatchWindow(tk.Tk):
         release = updater.check_release(timeout=updater.CHECK_TIMEOUT)
         if release:
             tag = release["tag"]
-            self._set(f"새 패치 {tag} 다운로드 중…", 0)
+            # 진행률은 전체 과정 기준이다. 다운로드는 0~60%까지만
+            # 차지하고, 검증·교체·재실행이 끝나야 100%가 된다.
+            self._set(f"새 패치 {tag} 다운로드 중… 0%", 0)
             try:
                 extract_dir = updater.download_release(
                     release,
                     progress=lambda p: self._set(
-                        f"새 패치 {tag} 다운로드 중… {p}%", p))
-                self._set(f"새 패치 {tag} 교체 도우미 시작 확인 중…", 100)
+                        f"새 패치 {tag} 다운로드 중… {p * 60 // 100}%",
+                        p * 60 // 100))
+                self._set(f"새 패치 {tag} 검증 완료 · 교체 준비 중… 65%",
+                          65)
+                self._set(f"새 패치 {tag} 교체 도우미 시작 확인 중… 68%",
+                          68)
                 if updater.launch_helper(extract_dir, tag):
                     self._finish(f"패치 {tag} 교체 후 다시 실행합니다",
                                  should_exit=True)

@@ -88,15 +88,24 @@ def current_version(base=None):
 
 
 def log(message, base=None):
-    """패치 결과를 update_log.txt에 남긴다. 실패해도 실행을 막지 않는다."""
-    try:
-        path = os.path.join(base or app_dir(), "update_log.txt")
-        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(f"[{stamp}] current={current_version(base)} "
-                    f"exe={exe_path()} {message}\n")
-    except Exception:
-        pass
+    """패치 결과를 update_log.txt에 남긴다. 실패해도 실행을 막지 않는다.
+
+    교체 완료·재실행 완료 기록이 안 남는 일이 있어, 쓸 때마다
+    flush·fsync하고 잠깐 잠겼으면 재시도한다.
+    """
+    path = os.path.join(base or app_dir(), "update_log.txt")
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = (f"[{stamp}] current={current_version(base)} "
+            f"exe={exe_path()} {message}\n")
+    for attempt in range(5):
+        try:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line)
+                f.flush()
+                os.fsync(f.fileno())
+            return
+        except Exception:
+            time.sleep(0.2 * (attempt + 1))
 
 
 def clean_child_env():
@@ -252,6 +261,8 @@ def write_ready_marker(base=None):
     """오버레이 창이 실제로 떴음을 도우미에게 알린다."""
     target = base or app_dir()
     flags = [a for a in sys.argv[1:] if a.startswith("--")]
+    log(f"오버레이 실행 완료 build={current_version(target)} "
+        f"flags={','.join(flags) or '-'}", base=target)
     return write_status(target, "ready.json",
                         {"build": current_version(target),
                          "flags": flags})
@@ -813,7 +824,7 @@ def _launch_target(target_dir, flag, tag):
 
 
 def _launch_and_wait_ready(target_dir, flag, tag, expect_build=None,
-                           timeout=READY_TIMEOUT):
+                           timeout=READY_TIMEOUT, progress=None):
     """대상을 켜고 오버레이 창이 실제로 떴는지 신호로 확인한다.
 
     켜자마자 죽거나 신호가 없으면 그 프로세스를 정리하고 False.
@@ -829,8 +840,10 @@ def _launch_and_wait_ready(target_dir, flag, tag, expect_build=None,
     ready = wait_status(target_dir, "ready.json", timeout,
                         match=match, proc=proc)
     if ready:
-        log(f"재실행 확인 flag={flag} build={ready.get('build')}",
+        log(f"재실행 완료 flag={flag} build={ready.get('build')}",
             base=target_dir)
+        if progress and flag == "--patched":
+            progress(100, f"패치 {tag} 완료 · 실행 중")
         return True
     log(f"재실행 신호 없음 flag={flag} latest={tag} "
         f"exit={proc.poll()}", base=target_dir)
@@ -839,11 +852,14 @@ def _launch_and_wait_ready(target_dir, flag, tag, expect_build=None,
     return False
 
 
-def _relaunch_old(target_dir, tag):
+def _relaunch_old(target_dir, tag, progress=None):
     """옛 버전을 다시 켠다. 한 번 실패하면 한 번 더 시도한다."""
     for attempt in (1, 2):
         try:
-            if _launch_and_wait_ready(target_dir, "--update-failed", tag):
+            if progress:
+                progress(92, "기존 버전 다시 실행 중…")
+            if _launch_and_wait_ready(target_dir, "--update-failed", tag,
+                                      progress=progress):
                 return True
         except Exception as e:
             log(f"옛 버전 재실행 실패({attempt}차): {e}",
@@ -877,7 +893,14 @@ def rollback_last_apply(target_dir):
         os.replace(tesseract_backup, old_tess)
 
 
-def apply_update_cli(argv):
+def apply_update_cli(argv, progress=None):
+    def _progress(percent, text):
+        if progress:
+            try:
+                progress(percent, text)
+            except Exception:
+                pass
+
     """새 exe가 교체 도우미로 실행될 때의 진입점."""
     opts = {}
     i = 0
@@ -895,6 +918,7 @@ def apply_update_cli(argv):
     # 부모가 종료해도 되는지 판단할 시작 신호를 가장 먼저 남긴다.
     write_status(target_dir, "helper-started.json",
                  {"token": token, "tag": tag})
+    _progress(70, f"새 패치 {tag} 교체 준비 중…")
     log(f"교체 시작 latest={tag} parent_pid={parent_pid}",
         base=target_dir)
     # 반복 실행으로 도우미가 쌓이면 같은 파일을 두고 경쟁해
@@ -910,6 +934,7 @@ def apply_update_cli(argv):
             base=target_dir)
         return 2
     try:
+        _progress(75, f"새 패치 {tag} 교체 중… (기존 프로그램 종료 대기)")
         _ensure_parent_gone(parent_pid, target_dir, tag)
         cancel = read_status(target_dir, "cancel.json") or {}
         if token and cancel.get("token") == token:
@@ -917,16 +942,20 @@ def apply_update_cli(argv):
             return 2
         _wait_unlocked(os.path.join(target_dir, EXE_NAME), timeout=30)
         log(f"파일 잠금 해제 확인 latest={tag}", base=target_dir)
+        _progress(85, f"새 패치 {tag} 교체 중…")
         apply_update_files(target_dir, extract_dir, tag)
+        _progress(90, f"새 패치 {tag} 교체 완료 · 다시 실행 중…")
     except Exception as e:
         log(f"교체 실패, 옛 버전 유지 latest={tag}: {e}",
             base=target_dir)
-        _relaunch_old(target_dir, tag)
+        _progress(90, "패치 실패 · 기존 버전 다시 실행 중…")
+        _relaunch_old(target_dir, tag, progress=_progress)
         return 1
-    log(f"교체 성공 latest={tag}", base=target_dir)
+    log(f"교체 완료 latest={tag}", base=target_dir)
     try:
         if _launch_and_wait_ready(target_dir, "--patched", tag,
-                                  expect_build=tag):
+                                  expect_build=tag, progress=_progress):
+            log(f"패치 완료·재실행 완료 latest={tag}", base=target_dir)
             return 0
     except Exception as e:
         log(f"새 버전 재실행 실패 latest={tag}: {e}", base=target_dir)
@@ -938,7 +967,8 @@ def apply_update_cli(argv):
             base=target_dir)
     except Exception as e:
         log(f"롤백 실패 latest={tag}: {e}", base=target_dir)
-    _relaunch_old(target_dir, tag)
+    _progress(92, "기존 버전으로 되돌려 다시 실행 중…")
+    _relaunch_old(target_dir, tag, progress=_progress)
     return 1
 
 
