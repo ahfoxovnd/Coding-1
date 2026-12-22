@@ -862,3 +862,19 @@ assert "POPUP_WIDTH = 312" in _main_src
 assert "POPUP_HEIGHT = 408" in _main_src
 assert "POPUP_COLLAPSED_HEIGHT = 40" in _main_src
 print("프레임리스 배지 창 테스트 통과")
+
+# 부분 인식 회귀(2026-12-22 실기기): 피냐타 설명 조각이 이름 미확인
+# 후보로 따로 잡혀 간 큰 도박을 밀어내고 배지를 전부 숨기면 안 된다.
+_phantom = scoring.analyze_screen_text(
+    cfg, td,
+    "하나 선택\n투자 전략\n피냐타\n"
+    "거인의 허리띠 3개를 장착한 훈련 봇을 획득합니다\n간 큰 도박",
+    stage=2, tier="gold", require_choice_screen=True,
+    card_texts=["투자 전략", "피냐타", "간 큰 도박"])
+assert [c["name"] for c in _phantom["candidates"]] == [
+    "투자 전략", "피냐타", "간 큰 도박"], _phantom["candidates"]
+assert all(c["name"] for c in _phantom["candidates"])
+_main_src3 = open("main.py", encoding="utf-8").read()
+assert "displayable = [(i, c)" in _main_src3
+assert "any(not c.get(\"name\") for c in candidates)" not in _main_src3
+print("부분 인식·배지 표시 회귀 테스트 통과")

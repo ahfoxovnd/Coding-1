@@ -536,18 +536,20 @@ class BadgeOverlay(tk.Toplevel):
             self.withdraw()
             return
         # 카드 자리(slot)를 아는 후보는 1~2개만 읽혀도 그 자리에
-        # 배지를 붙인다. 자리를 모르는 후보는 3장이 다 확인될 때만
-        # 순서대로 붙이고, 아니면 엉뚱한 위치를 피해 숨긴다.
-        if any(c.get("slot") is None for c in candidates) and (
-                len(candidates) != 3
-                or any(not c.get("name") for c in candidates)):
+        # 배지를 붙인다. 자리를 모르거나 이름 미확인인 후보 하나
+        # 때문에 아는 카드 배지까지 전부 숨기지 않는다. 자리를
+        # 모르는 후보는 3장이 다 확인될 때만 순서대로 붙인다.
+        displayable = [(i, c) for i, c in enumerate(candidates[:3])
+                       if c.get("slot") is not None
+                       or (len(candidates) == 3 and c.get("name"))]
+        if not displayable:
             self.withdraw()
             return
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         bh = max(36, int(sh * 0.042))
         centers = cfg.get("badge_center_xs") or self.CARD_CENTERS
         top = int(sh * float(cfg.get("badge_top_y", self.BADGE_TOP)))
-        for i, cand in enumerate(candidates[:3]):
+        for i, cand in displayable:
             slot = cand.get("slot")
             cx = int(sw * centers[slot if slot is not None else i])
             rec = bool(cand.get("recommended"))

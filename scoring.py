@@ -3225,6 +3225,26 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
     for block in blocks:
         raw = " ".join(block["lines"])
         name = block["name"] or name_of(raw)
+        if not name and candidates:
+            # 이름 없는 설명 조각이 이미 잡힌 후보의 등록 효과와
+            # 겹치면 같은 카드의 중복이다. 실기기에서 피냐타 설명
+            # '거인의 허리띠 3개'가 이름 미확인·프리즘 후보로 따로
+            # 잡혀 실제 셋째 카드를 밀어내고 배지를 전부 숨겼다.
+            _frag = [w for w in re.split(r"[^0-9A-Za-z가-힣]+", raw)
+                     if len(w) >= 2]
+            _dup = False
+            for _prev in candidates:
+                if not _prev.get("name"):
+                    continue
+                _calc = augment_calculation_of(_prev["name"], stage)
+                _effect = (_calc or {}).get("effect_ko") or ""
+                if _frag and _effect:
+                    _hit = sum(1 for w in _frag if w in _effect)
+                    if _hit / len(_frag) >= 0.6:
+                        _dup = True
+                        break
+            if _dup:
+                continue
         # 카드 자체 등급: 이름 등록부 최우선 (설명 속 획득 등급과 분리)
         cand_tier = augment_rarity(name) or tier
         calc = augment_calculation_of(name, stage) if name else None
