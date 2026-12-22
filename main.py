@@ -548,9 +548,19 @@ class App(tk.Tk):
         self._startup_status = startup_status or "패치 확인 완료"
         super().__init__()
         self.title("TFT 증강·아이템 가치")
+        # 오른쪽 위 창은 Windows 제목 표시줄·테두리 없는 프레임리스로
+        # 띄워, 창이 하나 더 떠 있는 느낌 없이 카드 하단 배지와 같은
+        # 어두운 반투명 배지처럼 보이게 한다. 닫기·이동은 머리글
+        # 안의 ✕ 버튼과 드래그로 한다.
+        self.overrideredirect(True)
         self.attributes("-topmost", True)
         # 투명도를 조금 높여 게임에 거슬리지 않게 하되 글자는 읽히게 유지
         self.attributes("-alpha", 0.87)
+        # 배지와 같은 밝은 테두리를 창 둘레에 둘러 경계를 보이게 한다.
+        self.configure(highlightthickness=2,
+                       highlightbackground="#8ea2c9",
+                       highlightcolor="#8ea2c9")
+        self._drag_offset = None
         # 팝업은 오른쪽 위에 띄우되, 오른쪽 증강 카드를 가리지 않는
         # 선에서 312x408로 조금 키운다.
         _w, _h = POPUP_WIDTH, POPUP_HEIGHT
@@ -634,15 +644,26 @@ class App(tk.Tk):
         # 접힌 상태에서도 버전과 인식 상태를 볼 수 있게 머리글에 둔다.
         # 버전이 안 보이면 업데이트가 됐는지 확인할 방법이 없고,
         # 오류가 접힌 본문에만 있으면 인식이 왜 안 되는지 알 수 없다.
-        ttk.Label(header,
-                  text=f"◆ TFT 증강 가치 {updater.current_version()}",
-                  style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        self.state_label = ttk.Label(header, text=self._startup_status[:18],
+        title_label = ttk.Label(
+            header,
+            text=f"◆ TFT 증강 가치 {updater.current_version()}",
+            style="Title.TLabel")
+        title_label.grid(row=0, column=0, sticky="w")
+        self.state_label = ttk.Label(header, text=self._startup_status[:12],
                                      style="Muted.TLabel")
-        self.state_label.grid(row=0, column=1, sticky="e", padx=(4, 4))
-        self.toggle_btn = ttk.Button(header, text="접기 −", width=7,
+        self.state_label.grid(row=0, column=1, sticky="e", padx=(4, 2))
+        self.toggle_btn = ttk.Button(header, text="접기", width=6,
                                      command=self.toggle_collapse)
         self.toggle_btn.grid(row=0, column=2, sticky="e")
+        # 프레임리스라 Windows 닫기 버튼이 없으므로 머리글 안에 둔다.
+        self.close_btn = ttk.Button(header, text="✕", width=3,
+                                    command=self.destroy)
+        self.close_btn.grid(row=0, column=3, sticky="e", padx=(2, 0))
+        # 제목 표시줄이 없으므로 머리글을 잡고 끌어 창을 옮긴다.
+        # 버튼은 각자 클릭을 받으므로 드래그 대상에서 뺀다.
+        for widget in (header, title_label, self.state_label):
+            widget.bind("<ButtonPress-1>", self._drag_start)
+            widget.bind("<B1-Motion>", self._drag_move)
         # 머리글 아래 골드 구분선 (접힌 상태에서도 그대로 남는다)
         ttk.Separator(self, style="Gold.TSeparator").pack(fill="x", padx=8)
 
@@ -721,18 +742,39 @@ class App(tk.Tk):
             y = self.winfo_y()
             self.geometry(
                 f"{POPUP_WIDTH}x{POPUP_COLLAPSED_HEIGHT}+{x}+{y}")
-            self.toggle_btn.config(text="펼치기 +")
+            self.toggle_btn.config(text="펼치기")
             self._collapsed = True
             # 팝업을 접어도 카드 하단 배지는 계속 보이게 둔다.
         else:
             for w, info in self._pack_infos:
                 info = {k: v for k, v in info.items() if k != "in"}
                 w.pack(**info)
-            self.geometry(self._expanded_geometry)
-            self.toggle_btn.config(text="접기 −")
+            # 접힌 채 드래그로 옮겼으면 펼칠 때도 그 자리를 유지한다.
+            self.geometry(
+                f"{POPUP_WIDTH}x{POPUP_HEIGHT}"
+                f"+{self.winfo_x()}+{self.winfo_y()}")
+            self.toggle_btn.config(text="접기")
             self._collapsed = False
             if hasattr(self, "badges") and getattr(self, "_last_candidates", None):
                 self.badges.show_candidates(self._last_candidates)
+
+    def _drag_start(self, event):
+        """머리글을 잡은 지점을 기억해 드래그 이동을 시작한다."""
+        self._drag_offset = (event.x_root - self.winfo_x(),
+                             event.y_root - self.winfo_y())
+
+    def _drag_move(self, event):
+        """머리글 드래그로 프레임리스 창을 옮긴다 (화면 밖 이탈 방지)."""
+        if not self._drag_offset:
+            return
+        x = event.x_root - self._drag_offset[0]
+        y = event.y_root - self._drag_offset[1]
+        # 머리글 일부는 화면 안에 남겨 다시 잡을 수 있게 한다.
+        x = max(-POPUP_WIDTH + 60,
+                min(x, self.winfo_screenwidth() - 60))
+        y = max(0, min(y, self.winfo_screenheight()
+                       - POPUP_COLLAPSED_HEIGHT))
+        self.geometry(f"+{x}+{y}")
 
     def refresh(self):
         a = scoring.averages(cfg, self.stage.get(), self.tier.get())
@@ -795,7 +837,7 @@ class App(tk.Tk):
                 item = self._queue.get_nowait()
                 if item[0] == "status":
                     self.status.config(text=item[1])
-                    self.state_label.config(text=item[1][:18])
+                    self.state_label.config(text=item[1][:12])
                     continue
                 if item[0] == "quit_for_update":
                     # 교체 배치가 기다리고 있다. 메인 스레드에서

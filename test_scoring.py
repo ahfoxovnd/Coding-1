@@ -716,3 +716,17 @@ assert _parsed("보석 연꽃", 3, "gold")["value"] == 13.4
 assert _audit_value("사기 주사위", 2, "silver")["value"] == 4.5
 assert _audit_value("도전자의 은총", 3, "gold")["value"] == 14.5
 print("환산 누락 확장 반영 테스트 통과")
+
+# 오른쪽 위 창 프레임리스 배지 스타일(2026-12-22): 제목 표시줄 제거,
+# 닫기·드래그는 창 안에서, 크기·내용은 그대로
+_main_src = open("main.py", encoding="utf-8").read()
+_app_src = _main_src.split("class App(tk.Tk):", 1)[1]
+assert "self.overrideredirect(True)" in _app_src
+assert 'self.attributes("-topmost", True)' in _app_src
+assert 'text="✕"' in _app_src and "command=self.destroy" in _app_src
+assert '"<ButtonPress-1>", self._drag_start' in _app_src
+assert '"<B1-Motion>", self._drag_move' in _app_src
+assert "POPUP_WIDTH = 312" in _main_src
+assert "POPUP_HEIGHT = 408" in _main_src
+assert "POPUP_COLLAPSED_HEIGHT = 40" in _main_src
+print("프레임리스 배지 창 테스트 통과")
