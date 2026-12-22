@@ -3165,6 +3165,34 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
                       if ln.strip()]
         titles = title_augment_names(card_lines, known)
         slot_names.append(titles[0] if titles else None)
+    # 제목을 못 읽은 카드는 설명 문구와 등록 효과의 겹침으로
+    # 이름을 특정한다. 유일하게 가장 많이 겹치는 후보만 인정해
+    # 엉뚱한 이름으로 확정하지 않는다.
+    if card_texts and any(n is None for n in slot_names):
+        _entries = augment_calculation_entries()
+        for _i, _card_text in enumerate(card_texts):
+            if _i >= len(slot_names) or slot_names[_i]:
+                continue
+            _flat = _norm(_card_text)
+            if len(_flat) < 8:
+                continue
+            _scored = []
+            for _entry in _entries:
+                _name = _entry.get("name_ko")
+                _effect = _entry.get("effect_ko") or ""
+                if not _name or _name in slot_names or not _effect:
+                    continue
+                _words = [w for w in re.split(
+                    r"[^0-9A-Za-z가-힣]+", _effect) if len(w) >= 2]
+                if not _words:
+                    continue
+                _hits = sum(1 for w in set(_words) if _norm(w) in _flat)
+                if _hits >= 3:
+                    _scored.append((_hits, _name))
+            _scored.sort(reverse=True)
+            if _scored and (len(_scored) == 1
+                            or _scored[0][0] > _scored[1][0]):
+                slot_names[_i] = _scored[0][1]
     if sum(1 for n in slot_names if n) >= 2:
         choice_screen = True
     elif any(slot_names) and re.search(r"하나.{0,2}선택", _norm(text)):
@@ -3246,7 +3274,14 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
             if _dup:
                 continue
         # 카드 자체 등급: 이름 등록부 최우선 (설명 속 획득 등급과 분리)
-        cand_tier = augment_rarity(name) or tier
+        if name:
+            cand_tier = augment_rarity(name) or tier
+        else:
+            # 이름 미확인 후보 등급을 색상 표본(프리즘 오판 가능)만으로
+            # 정하지 않고, 이미 잡힌 후보들의 다수 등급을 따른다.
+            _known_tiers = [c["tier"] for c in candidates if c.get("name")]
+            cand_tier = (max(set(_known_tiers), key=_known_tiers.count)
+                         if _known_tiers else tier)
         calc = augment_calculation_of(name, stage) if name else None
         offer = parse_offer(raw, cfg, stage, cand_tier, round_num)
         if not offer and calc and calc.get("effect_ko"):
@@ -3302,8 +3337,11 @@ def analyze_screen_text(cfg, tier_data, text, stage=2, tier="silver", color_samp
         name_lines = {_norm(name_of(ln)) for ln in lines
                       if name_of(ln) and
                       len(_norm(ln)) <= len(_norm(name_of(ln))) + 2}
-        for n in aug_names:
-            if _norm(n) in shown or _norm(n) not in name_lines:
+        for n in dict.fromkeys(
+                list(aug_names) + [s for s in slot_names if s]):
+            if _norm(n) in shown:
+                continue
+            if _norm(n) not in name_lines and n not in slot_names:
                 continue
             cand_tier = augment_rarity(n) or tier
             calc = augment_calculation_of(n, stage)

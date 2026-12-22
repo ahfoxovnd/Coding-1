@@ -400,16 +400,23 @@ def ocr_screen():
         return bright_only, inverted, plain_inverted
 
     try:
-        # 작은 글자 인식률을 위해 1.5배 확대 + 회색조
-        img = orig.resize((int(orig.width * 1.5), int(orig.height * 1.5)),
-                          Image.LANCZOS).convert("L")
-        text = read(img, 6)
-        # 카드 글자는 어두운 바탕에 흰 글자라 전체 화면 OCR이 자주
-        # 놓친다. 카드 3장 영역만 잘라 따로 읽고, 제목 줄을 앞에
-        # 붙여 선택 화면 판정이 되게 한다.
+        # 인식 속도: 예전에는 전체 화면 1회 + 머리글 3회 + 카드마다
+        # 8회로 한 번 스캔에 테서랙트 실행이 최대 28회였고, 2.5초
+        # 주기 표시와 달리 실제 인식은 그보다 훨씬 오래 걸렸다.
+        # 지금은 카드 3장과 머리글을 병렬로 읽고, 변형·위치 이동은
+        # 앞 단계에서 못 읽었을 때만 추가로 읽는다. 전체 화면 OCR은
+        # 카드 영역에서 아무것도 못 읽었을 때만 fallback으로 쓴다.
+        import time as _time
+        from concurrent.futures import ThreadPoolExecutor
+        _scan_started = _time.time()
+        _pass_count = [0]
+
+        def counted_read(img, psm):
+            _pass_count[0] += 1
+            return read(img, psm)
+
         extra = []
         card_texts = []
-        # orig는 scan_region만큼 잘린 화면이라 전체 화면 비율을 변환한다.
         _rl, _rt = region.get("left", 0), region.get("top", 0)
         _rw = region.get("right", 1) - _rl
         _rh = region.get("bottom", 1) - _rt
@@ -421,47 +428,83 @@ def ocr_screen():
                 int(orig.width * (x1 - _rl) / _rw),
                 int(orig.height * (y1 - _rt) / _rh)))
 
-        # '하나 선택' 머리글 띠만 따로 읽는다. 전체 화면 OCR에서는
-        # 머리글이 배경 그림에 묻혀 자주 빠진다.
-        header = crop_ratio(0.35, 0.30, 0.65, 0.40).convert("L")
-        header = header.resize((header.width * 2, header.height * 2),
-                               Image.LANCZOS)
-        header_lines = []
-        for variant in variants(header):
-            t = read(variant, 6).strip()
-            if t and t not in header_lines:
-                header_lines.append(t)
-        if header_lines:
-            extra.append("\n".join(header_lines))
-        for cx in (0.275, 0.500, 0.725):
+        def read_header():
+            header = crop_ratio(0.35, 0.30, 0.65, 0.40).convert("L")
+            header = header.resize((header.width * 2, header.height * 2),
+                                   Image.LANCZOS)
+            lines = []
+            for variant in variants(header):
+                t = counted_read(variant, 6).strip()
+                if t and t not in lines:
+                    lines.append(t)
+                if lines:
+                    break
+            return lines
+
+        def read_card(cx):
             crop = crop_ratio(cx - 0.105, 0.34, cx + 0.105, 0.74)
             crop = crop.convert("L")
             crop = crop.resize((crop.width * 2, crop.height * 2),
                                Image.LANCZOS)
             card_lines = []
             for variant in variants(crop)[:2]:
-                t = read(variant, 6).strip()
+                t = counted_read(variant, 6).strip()
                 if t and t not in card_lines:
                     card_lines.append(t)
-            # 제목 띠만 따로 잘라 한 줄 모드(psm 7)로 다시 읽는다.
-            # 카드 전체를 한 번에 읽으면 아이콘·테두리 때문에 제목 줄이
-            # 설명과 붙거나 통째로 빠지는 일이 잦다.
-            title_crop = crop_ratio(cx - 0.105, 0.435,
-                                    cx + 0.105, 0.525).convert("L")
-            title_crop = title_crop.resize(
-                (title_crop.width * 3, title_crop.height * 3),
-                Image.LANCZOS)
+                if card_lines and len("".join(card_lines)) >= 20:
+                    break
+            # 제목 띠: 가운데 위치 한 변형부터 읽고, 못 읽었을 때만
+            # 좌우로 옮긴 위치와 다른 변형을 추가로 읽는다. 셋째
+            # 카드 제목이 반복해서 안 읽히는 경우를 위한 fallback이다.
             title_lines = []
-            for variant in variants(title_crop):
-                t = read(variant, 7).strip()
-                if t and t not in title_lines:
-                    title_lines.append(t)
-            card_text = "\n".join(title_lines + card_lines)
-            card_texts.append(card_text)
+            for _dx in (0.0, -0.02, 0.02):
+                title_crop = crop_ratio(cx + _dx - 0.12, 0.42,
+                                        cx + _dx + 0.12, 0.54).convert("L")
+                title_crop = title_crop.resize(
+                    (title_crop.width * 3, title_crop.height * 3),
+                    Image.LANCZOS)
+                for variant in variants(title_crop)[:2]:
+                    t = counted_read(variant, 7).strip()
+                    if t and t not in title_lines:
+                        title_lines.append(t)
+                    if title_lines:
+                        break
+                if title_lines:
+                    break
+            return "\n".join(title_lines + card_lines)
+
+        def read_round():
+            # 라운드 표기(2-1 등)는 화면 맨 위 가운데에 있다.
+            # 전체 화면 OCR을 빼도 스테이지 판정이 되게 따로 읽는다.
+            strip = crop_ratio(0.42, 0.0, 0.58, 0.09).convert("L")
+            strip = strip.resize((strip.width * 2, strip.height * 2),
+                                 Image.LANCZOS)
+            return counted_read(variants(strip)[0], 6).strip()
+
+        with ThreadPoolExecutor(max_workers=5) as _pool:
+            _header_future = _pool.submit(read_header)
+            _round_future = _pool.submit(read_round)
+            _card_futures = [_pool.submit(read_card, cx)
+                             for cx in (0.275, 0.500, 0.725)]
+            header_lines = _header_future.result()
+            round_line = _round_future.result()
+            card_texts = [f.result() for f in _card_futures]
+        if round_line:
+            extra.append(round_line)
+        if header_lines:
+            extra.append("\n".join(header_lines))
+        for card_text in card_texts:
             if card_text.strip():
                 extra.append(card_text.strip())
         if extra:
-            text = "\n".join(extra) + "\n" + text
+            text = "\n".join(extra)
+        else:
+            img = orig.resize((int(orig.width * 1.5),
+                               int(orig.height * 1.5)),
+                              Image.LANCZOS).convert("L")
+            text = counted_read(img, 6)
+        debug["ocr_passes"] = _pass_count[0]
+        debug["scan_seconds"] = round(_time.time() - _scan_started, 2)
     except Exception as e:  # Tesseract 실행 파일 없음 등
         return None, f"OCR 실패: {e}", [], [], debug
     # 카드 테두리·아이콘 색상 표본 (등급 판정 보조: 실버 회색/골드 노랑/프리즘 보라 등)
@@ -509,6 +552,7 @@ class BadgeOverlay(tk.Toplevel):
                                 bg=self.TRANSPARENT, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self._click_through()
+        self._last_badge_sig = None
         self.withdraw()
 
     def _click_through(self):
@@ -531,10 +575,26 @@ class BadgeOverlay(tk.Toplevel):
 
     def show_candidates(self, candidates):
         c = self.canvas
-        c.delete("all")
         if not candidates:
+            self._last_badge_sig = None
+            c.delete("all")
             self.withdraw()
             return
+        # 같은 후보를 스캔마다 다시 그리면 투명 캔버스에 옛 글자가
+        # 겹쳐 남는다(실기기 피냐타 배지 겹침). 바뀔 때만 다시 그린다.
+        _sig = tuple((cand.get("name"), cand.get("slot"),
+                      cand.get("value"), cand.get("diff"),
+                      cand.get("recommended"))
+                     for cand in candidates[:3])
+        if _sig == self._last_badge_sig:
+            self.deiconify()
+            self.lift()
+            return
+        self._last_badge_sig = _sig
+        # 투명 창은 지운 영역이 다시 칠해지지 않아 잔상이 남으므로
+        # 숨겼다가 다시 띄워 전체를 새로 그리게 한다.
+        self.withdraw()
+        c.delete("all")
         # 카드 자리(slot)를 아는 후보는 1~2개만 읽혀도 그 자리에
         # 배지를 붙인다. 자리를 모르거나 이름 미확인인 후보 하나
         # 때문에 아는 카드 배지까지 전부 숨기지 않는다. 자리를
@@ -607,6 +667,7 @@ class BadgeOverlay(tk.Toplevel):
         self.lift()
 
     def hide(self):
+        self._last_badge_sig = None
         self.canvas.delete("all")
         self.withdraw()
 
@@ -760,7 +821,7 @@ class App(tk.Tk):
 
         ctl = ttk.Frame(self, padding=(8, 0))
         ctl.pack(fill="x")
-        ttk.Checkbutton(ctl, text=f"자동 인식 ({self.interval:g}초마다)",
+        ttk.Checkbutton(ctl, text=f"자동 인식 ({self.interval:g}초 간격 시작)",
                         variable=self.auto).pack(side="left")
         ttk.Button(ctl, text="지금 인식", command=self.scan_now).pack(side="right")
         self.status = ttk.Label(self, text=self._startup_status,
@@ -946,14 +1007,29 @@ class App(tk.Tk):
                 lines.append("candidates=" + ",".join(
                     str(c.get("name")) for c in result.get("candidates", [])))
                 lines.append(f"slot_names={result.get('slot_names')}")
+            if result is not None:
+                lines.append("candidates_detail=" + ";".join(
+                    f"{c.get('name')}/{c.get('tier')}/slot{c.get('slot')}"
+                    f"/{c.get('value')}"
+                    for c in result.get("candidates", [])))
             lines.append("--- card_texts ---")
             lines.append("\n===\n".join(card_texts or []))
             lines.append("--- full ---")
             lines.append(text or "")
-            with open(os.path.join(
-                    os.path.dirname(os.path.abspath(sys.executable)),
-                    "ocr_debug.txt"), "w", encoding="utf-8") as f:
+            _dir = os.path.dirname(os.path.abspath(sys.executable))
+            with open(os.path.join(_dir, "ocr_debug.txt"), "w",
+                      encoding="utf-8") as f:
                 f.write("\n".join(lines))
+            # 선택 화면인데 3장이 다 안 잡힌 순간은 다음 스캔에
+            # 덮이지 않게 이력 파일에 따로 쌓는다.
+            _cands = (result or {}).get("candidates", [])
+            if result is not None and result.get("choice_screen") and (
+                    len(_cands) != 3
+                    or any(not c.get("name") for c in _cands)):
+                with open(os.path.join(
+                        _dir, "ocr_debug_history.txt"), "a",
+                        encoding="utf-8") as f:
+                    f.write("\n".join(lines) + "\n=====\n")
         except Exception:
             pass
 
@@ -995,8 +1071,13 @@ class App(tk.Tk):
         # 표시를 바꾼다. OCR이 한 번 흔들려도 점수가 바뀌지 않는다.
         _sig = (result["stage"], result["tier"], tuple(
             c.get("name") for c in result["candidates"]))
+        _complete = (len(result["candidates"]) == 3 and all(
+            c.get("name") and c.get("slot") is not None
+            for c in result["candidates"]))
         if result["candidates"] and _sig != self._stable_sig:
-            if self._stable_sig is None:
+            if self._stable_sig is None or _complete:
+                # 3장 전부 이름·자리가 확정되면 기다리지 않고 바로
+                # 표시한다. 부분 인식일 때만 2회 연속 확인으로 흔들림을 막는다.
                 # 첫 인식은 바로 표시한다. OCR이 두 읽기를 번갈아
                 # 내놓으면 2회 연속 조건을 영영 못 채워 아무것도
                 # 안 뜨는 일이 있었다.

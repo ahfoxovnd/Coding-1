@@ -878,3 +878,28 @@ _main_src3 = open("main.py", encoding="utf-8").read()
 assert "displayable = [(i, c)" in _main_src3
 assert "any(not c.get(\"name\") for c in candidates)" not in _main_src3
 print("부분 인식·배지 표시 회귀 테스트 통과")
+
+# 제목을 못 읽은 카드는 설명-등록효과 겹침으로 이름을 특정한다.
+_effect_match = scoring.analyze_screen_text(
+    cfg, td,
+    "하나 선택\n투자 전략\n피냐타\n"
+    "거인의 허리띠 3개를 장착한 훈련 봇을 획득합니다",
+    stage=2, tier="gold", require_choice_screen=True,
+    card_texts=["투자 전략", "피냐타",
+                "무법자가 적을 처치할 때마다 전리품을 떨어뜨립니다 "
+                "키아나를 획득합니다"])
+assert _effect_match["slot_names"][2] == "간 큰 도박", _effect_match
+assert [c["name"] for c in _effect_match["candidates"]] == [
+    "투자 전략", "피냐타", "간 큰 도박"]
+assert all(c["tier"] == "gold" for c in _effect_match["candidates"])
+assert [c["slot"] for c in _effect_match["candidates"]] == [0, 1, 2]
+_main_src4 = open("main.py", encoding="utf-8").read()
+assert "_last_badge_sig" in _main_src4
+assert "_complete = (len(result[\"candidates\"]) == 3" in _main_src4
+assert "ocr_debug_history.txt" in _main_src4
+print("설명 효과 이름 특정·배지 겹침 방지 테스트 통과")
+_main_src5 = open("main.py", encoding="utf-8").read()
+assert "ThreadPoolExecutor" in _main_src5
+assert "ocr_passes" in _main_src5 and "scan_seconds" in _main_src5
+assert "초 간격 시작" in _main_src5
+print("인식 속도·표시 문구 테스트 통과")
