@@ -112,7 +112,9 @@ if "--apply-update" in sys.argv:
         import threading as _threading
         import tkinter as _tk
         from tkinter import ttk as _ttk
+        _updater.log(f"도우미 진행 창 생성 시작 pid={os.getpid()}")
         root = _tk.Tk()
+        _updater.log(f"도우미 진행 창 생성 완료 pid={os.getpid()}")
         root.title("TFT 증강 가치 패치")
         root.attributes("-topmost", True)
         root.configure(bg="#0b1220")
@@ -159,6 +161,7 @@ if "--apply-update" in sys.argv:
             root.after(50, poll)
 
         def work():
+            _updater.log(f"도우미 작업 스레드 진입 pid={os.getpid()}")
             try:
                 result["rc"] = _updater.apply_update_cli(
                     sys.argv[1:], progress=progress)
@@ -170,7 +173,9 @@ if "--apply-update" in sys.argv:
         root.after(50, poll)
         root.after(60, lambda: _threading.Thread(
             target=work, daemon=True, name="update-helper").start())
+        _updater.log(f"도우미 메인루프 진입 pid={os.getpid()}")
         root.mainloop()
+        _updater.log(f"도우미 메인루프 반환 pid={os.getpid()} rc={result.get('rc')}")
         return result.get("rc", 1)
 
     try:
@@ -1448,7 +1453,10 @@ def _self_test_e2e_parent(extract_dir, tag):
         return 4
     updater.log(f"E2E 부모 시작 pid={os.getpid()} tag={tag} "
                 f"extract={extract_dir}")
+    if _FAULT_LOG_FILE is not None:
+        faulthandler.dump_traceback_later(10, repeat=True, file=_FAULT_LOG_FILE)
     ok = updater.launch_helper(extract_dir, tag)
+    faulthandler.cancel_dump_traceback_later()
     if not ok:
         updater.log("E2E 부모 FAIL: launch_helper returned False")
         return 5

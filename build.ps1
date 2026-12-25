@@ -257,6 +257,16 @@ function Invoke-AutoPatchE2ESmokeTest {
         Write-Host $logText
     } catch {
         Write-Host "==> E2E auto-patch smoke test FAILED: $_"
+        Write-Host ("    parentProc.HasExited=$($parentProc.HasExited) ExitCode=" + $(if ($parentProc.HasExited) { $parentProc.ExitCode } else { "running" }))
+        Write-Host "--- active TFT-Augment-Overlay processes ---"
+        Get-Process -Name "TFT-Augment-Overlay" -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, StartTime, Path -AutoSize | Out-String | Write-Host
+        $statusDir = Join-Path $tmpTarget "_update_status"
+        if (Test-Path -LiteralPath $statusDir) {
+            Write-Host "--- _update_status ---"
+            Get-ChildItem -LiteralPath $statusDir -Force | ForEach-Object {
+                Write-Host ("  " + $_.Name + ": " + (Get-Content -LiteralPath $_.FullName -Raw -Encoding utf8))
+            }
+        }
         if (Test-Path -LiteralPath (Join-Path $tmpTarget "update_log.txt")) {
             Write-Host "--- update_log.txt ---"
             Get-Content -LiteralPath (Join-Path $tmpTarget "update_log.txt") -Encoding utf8 | Write-Host
