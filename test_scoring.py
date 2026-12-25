@@ -938,3 +938,74 @@ with _tempfile.TemporaryDirectory() as _log_td:
     assert "예외 [unit-test]" in _upd_txt
     assert "boom-log-test" in _upd_txt
 print("종료·예외 로그 및 스레드 안전성 테스트 통과")
+
+# build-57 자동 패치 자폭(/T)·중복 도우미·64비트 ctypes·도우미 크래시 훅 회귀(2026-12-25)
+_upd_src = open("updater.py", encoding="utf-8").read()
+assert '"/T"' not in _upd_src, "taskkill /T 트리 종료가 남아 있습니다"
+assert "def _win32_kernel32" in _upd_src
+assert "def _self_protected_pids" in _upd_src
+assert "def _kill_single_process" in _upd_src
+assert "def is_update_helper_running" in _upd_src
+assert "acquire_single_instance(wait_seconds=0" in _upd_src
+# 뮤텍스 획득이 helper-started.json 기록보다 먼저 와야 한다.
+assert (_upd_src.index("acquire_single_instance(wait_seconds=0")
+        < _upd_src.index('write_status(target_dir, "helper-started.json"'))
+for _fn in ("CreateMutexW", "OpenMutexW", "OpenProcess", "WaitForSingleObject",
+            "CloseHandle", "CreateToolhelp32Snapshot", "Process32FirstW",
+            "Process32NextW", "QueryFullProcessImageNameW"):
+    assert f"k32.{_fn}.argtypes" in _upd_src
+    assert f"k32.{_fn}.restype" in _upd_src
+_main_helper_part = _main_src6.split('if "--apply-update" in sys.argv:', 1)[1].split("import queue", 1)[0]
+assert '_install_crash_hooks("helper")' in _main_helper_part
+assert "_updater.set_log_base" in _main_helper_part
+assert "updater.is_update_helper_running()" in _main_src6
+
+# 자기 자신 보호 검증 + 중복 도우미 차단 시 helper-started.json 무손상 검증
+assert _updater._kill_single_process(_os.getpid(), protected={_os.getpid()}) is False
+with _tempfile.TemporaryDirectory() as _dup_td:
+    _updater.set_log_base(_dup_td)
+    try:
+        _updater.write_status(_dup_td, "helper-started.json",
+                              {"token": "first-tok", "tag": "build-57"})
+        _real_acq = _updater.acquire_single_instance
+        _updater.acquire_single_instance = lambda *a, **kw: False
+        try:
+            _rc_dup = _updater.apply_update_cli(
+                ["--target-dir", _dup_td, "--extract-dir", _dup_td,
+                 "--tag", "build-57", "--parent-pid", "0",
+                 "--update-token", "dup-tok"])
+            assert _rc_dup == 2, _rc_dup
+        finally:
+            _updater.acquire_single_instance = _real_acq
+        _saved = _updater.read_status(_dup_td, "helper-started.json")
+        assert _saved and _saved.get("token") == "first-tok", _saved
+        _dup_log = open(_os.path.join(_dup_td, "update_log.txt"),
+                        encoding="utf-8").read()
+        assert "중복 차단" in _dup_log
+        _updater.log_exception("helper-base-test",
+                               RuntimeError, RuntimeError("redirected"), None)
+        assert "redirected" in open(_os.path.join(_dup_td, "crash_log.txt"),
+                                    encoding="utf-8").read()
+    finally:
+        _updater.set_log_base(None)
+# launch_helper가 이미 실행 중인 도우미를 감지하면 상태 파일을 지우지 않고 False 반환
+import sys as _sys
+with _tempfile.TemporaryDirectory() as _lh_td:
+    _old_running = _updater.is_update_helper_running
+    _old_frozen = getattr(_sys, "frozen", False)
+    _old_app_dir = _updater.app_dir
+    _fake_exe = _os.path.join(_lh_td, _updater.EXE_NAME)
+    open(_fake_exe, "wb").close()
+    _updater.write_status(_lh_td, "helper-started.json",
+                          {"token": "keep-me", "tag": "build-57"})
+    _updater.is_update_helper_running = lambda: True
+    _sys.frozen = True
+    _updater.app_dir = lambda: _lh_td
+    try:
+        assert _updater.launch_helper(_lh_td, "build-57") is False
+        assert (_updater.read_status(_lh_td, "helper-started.json") or {}).get("token") == "keep-me"
+    finally:
+        _updater.is_update_helper_running = _old_running
+        _sys.frozen = _old_frozen
+        _updater.app_dir = _old_app_dir
+print("자동 패치 단건 종료·중복 차단·64비트 ctypes·도우미 크래시 훅 테스트 통과")

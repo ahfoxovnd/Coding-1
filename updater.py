@@ -47,11 +47,65 @@ LAST_ERROR = None
 _MUTEX_HANDLE = None
 _HELPER_MUTEX_HANDLE = None
 _LAST_APPLY_BACKUP = None
+_LOG_BASE_OVERRIDE = None
+_KERNEL32_CACHE = None
 MUTEX_NAME = "TFT-Augment-Overlay-single-instance"
 HELPER_MUTEX_NAME = "TFT-Augment-Overlay-update-helper"
 STATUS_DIR_NAME = "_update_status"
 HELPER_START_TIMEOUT = 25
 READY_TIMEOUT = 60
+_SYNCHRONIZE = 0x00100000
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_TH32CS_SNAPPROCESS = 0x2
+_ERROR_ALREADY_EXISTS = 183
+_ERROR_ACCESS_DENIED = 5
+_WAIT_TIMEOUT = 0x102
+
+
+def _win32_kernel32():
+    """64비트 Windows에서 안전한 argtypes/restype가 지정된 kernel32 반환."""
+    global _KERNEL32_CACHE
+    if os.name != "nt":
+        return None
+    if _KERNEL32_CACHE is not None:
+        return _KERNEL32_CACHE
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL,
+                                 wintypes.LPCWSTR]
+    k32.CreateMutexW.restype = wintypes.HANDLE
+    k32.OpenMutexW.argtypes = [wintypes.DWORD, wintypes.BOOL,
+                               wintypes.LPCWSTR]
+    k32.OpenMutexW.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    k32.Process32FirstW.restype = wintypes.BOOL
+    k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    k32.Process32NextW.restype = wintypes.BOOL
+    k32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD)]
+    k32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    _KERNEL32_CACHE = k32
+    return k32
+
+
+def set_log_base(base):
+    """도우미 프로세스처럼 별도 경로에서 실행될 때 로그 기록 대상 폴더를 고정."""
+    global _LOG_BASE_OVERRIDE
+    _LOG_BASE_OVERRIDE = os.path.abspath(base) if base else None
+
+
+def _log_base(base=None):
+    return base or _LOG_BASE_OVERRIDE or app_dir()
 
 
 def app_dir():
@@ -95,7 +149,7 @@ def log(message, base=None):
     교체 완료·재실행 완료 기록이 안 남는 일이 있어, 쓸 때마다
     flush·fsync하고 잠깐 잠겼으면 재시도한다.
     """
-    path = os.path.join(base or app_dir(), "update_log.txt")
+    path = os.path.join(_log_base(base), "update_log.txt")
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     line = (f"[{stamp}] current={current_version(base)} "
             f"exe={exe_path()} {message}\n")
@@ -111,7 +165,7 @@ def log(message, base=None):
 
 
 def crash_log_path(base=None):
-    return os.path.join(base or app_dir(), "crash_log.txt")
+    return os.path.join(_log_base(base), "crash_log.txt")
 
 
 def log_exception(context, exc_type=None, exc_value=None, exc_tb=None,
@@ -156,6 +210,21 @@ def clean_child_env():
     return env
 
 
+def is_update_helper_running():
+    """다른 교체 도우미 뮤텍스가 이미 점유돼 있는지 확인한다."""
+    if os.name != "nt":
+        return False
+    try:
+        kernel32 = _win32_kernel32()
+        handle = kernel32.OpenMutexW(_SYNCHRONIZE, False, HELPER_MUTEX_NAME)
+        if not handle:
+            return False
+        kernel32.CloseHandle(handle)
+        return True
+    except Exception:
+        return False
+
+
 def acquire_single_instance(wait_seconds=0, name=None):
     """Windows에서 오버레이가 두 개 떠서 패치 교체를 막지 않게 한다.
 
@@ -168,14 +237,15 @@ def acquire_single_instance(wait_seconds=0, name=None):
     mutex_name = name or MUTEX_NAME
     try:
         import ctypes
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = _win32_kernel32()
         deadline = time.time() + max(0, wait_seconds)
         while True:
+            ctypes.set_last_error(0)
             handle = kernel32.CreateMutexW(None, False, mutex_name)
+            err = ctypes.get_last_error()
             if not handle:
                 return True
-            # ERROR_ALREADY_EXISTS = 183
-            if kernel32.GetLastError() != 183:
+            if err != _ERROR_ALREADY_EXISTS:
                 if mutex_name == HELPER_MUTEX_NAME:
                     _HELPER_MUTEX_HANDLE = handle
                 else:
@@ -199,8 +269,7 @@ def release_single_instance():
     global _MUTEX_HANDLE
     if _MUTEX_HANDLE and os.name == "nt":
         try:
-            import ctypes
-            ctypes.windll.kernel32.CloseHandle(_MUTEX_HANDLE)
+            _win32_kernel32().CloseHandle(_MUTEX_HANDLE)
         except Exception:
             pass
     _MUTEX_HANDLE = None
@@ -211,13 +280,11 @@ def wait_single_instance_released(timeout=30):
     if os.name != "nt":
         return True
     try:
-        import ctypes
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = _win32_kernel32()
         deadline = time.time() + max(0, timeout)
         while True:
-            # SYNCHRONIZE = 0x00100000. OpenMutex는 소유하지 않고
-            # 존재 여부만 확인한다.
-            handle = kernel32.OpenMutexW(0x00100000, False, MUTEX_NAME)
+            # OpenMutex는 소유하지 않고 존재 여부만 확인한다.
+            handle = kernel32.OpenMutexW(_SYNCHRONIZE, False, MUTEX_NAME)
             if not handle:
                 return True
             kernel32.CloseHandle(handle)
@@ -561,6 +628,10 @@ def launch_helper(extract_dir, tag):
         log("교체 도우미를 띄울 수 없습니다 (개발 실행이거나 exe 없음)")
         return False
     target_dir = app_dir()
+    if is_update_helper_running():
+        log(f"이미 교체 도우미가 실행 중이라 중복 실행 생략 latest={tag}",
+            base=target_dir)
+        return False
     token = f"{os.getpid()}-{int(time.time() * 1000)}"
     for name in ("helper-started.json", "cancel.json", "ready.json"):
         clear_status(target_dir, name)
@@ -570,34 +641,59 @@ def launch_helper(extract_dir, tag):
             "--tag", tag,
             "--parent-pid", str(os.getpid()),
             "--update-token", token]
+    creationflags = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     proc = subprocess.Popen(args, cwd=extract_dir, env=clean_child_env(),
-                            close_fds=True,
-                            creationflags=getattr(
-                                subprocess, "CREATE_NO_WINDOW", 0))
-    log(f"교체 도우미 시작 latest={tag} helper_pid={proc.pid}")
+                            close_fds=True, creationflags=creationflags)
+    log(f"교체 도우미 시작 latest={tag} helper_pid={proc.pid}",
+        base=target_dir)
     started = wait_status(target_dir, "helper-started.json",
                           HELPER_START_TIMEOUT,
                           match={"token": token, "tag": tag}, proc=proc)
     if started:
-        log(f"교체 도우미 시작 확인 latest={tag}")
+        log(f"교체 도우미 시작 확인 latest={tag}", base=target_dir)
         return True
     write_status(target_dir, "cancel.json",
                  {"token": token, "tag": tag})
     log(f"교체 도우미 시작 신호 없음 latest={tag} "
-        f"helper_exit={proc.poll()} · 옛 버전으로 실행")
+        f"helper_exit={proc.poll()} · 옛 버전으로 실행", base=target_dir)
     return False
 
 
+def _is_pid_alive(pid):
+    """PID가 현재 살아 있는지 확인한다 (Windows/POSIX 공통)."""
+    if not pid or int(pid) <= 0:
+        return False
+    pid = int(pid)
+    if os.name == "nt":
+        try:
+            import ctypes
+            kernel32 = _win32_kernel32()
+            ctypes.set_last_error(0)
+            handle = kernel32.OpenProcess(_SYNCHRONIZE, False, pid)
+            if not handle:
+                return ctypes.get_last_error() == _ERROR_ACCESS_DENIED
+            try:
+                return kernel32.WaitForSingleObject(handle, 0) == _WAIT_TIMEOUT
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _wait_for_pid(pid, timeout=30):
-    if not pid or pid == os.getpid():
+    if not pid or int(pid) == os.getpid():
         return
     deadline = time.time() + timeout
     if os.name == "nt":
         try:
-            import ctypes
-            kernel32 = ctypes.windll.kernel32
-            # SYNCHRONIZE = 0x00100000
-            handle = kernel32.OpenProcess(0x00100000, False, int(pid))
+            kernel32 = _win32_kernel32()
+            handle = kernel32.OpenProcess(_SYNCHRONIZE, False, int(pid))
             if handle:
                 try:
                     kernel32.WaitForSingleObject(
@@ -608,9 +704,7 @@ def _wait_for_pid(pid, timeout=30):
         except Exception:
             pass
     while time.time() < deadline:
-        try:
-            os.kill(int(pid), 0)
-        except (OSError, ValueError):
+        if not _is_pid_alive(pid):
             return
         time.sleep(0.2)
 
@@ -622,9 +716,9 @@ def _process_image_name(pid):
     try:
         import ctypes
         from ctypes import wintypes
-        kernel32 = ctypes.windll.kernel32
-        # PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        kernel32 = _win32_kernel32()
+        handle = kernel32.OpenProcess(
+            _PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
         if not handle:
             return None
         try:
@@ -638,6 +732,10 @@ def _process_image_name(pid):
     except Exception:
         pass
     return None
+
+
+def _is_our_exe_name(name):
+    return bool(name) and name.lower() == EXE_NAME.lower()
 
 
 def _parent_pid(pid):
@@ -661,10 +759,10 @@ def _parent_pid(pid):
                         ("dwFlags", wintypes.DWORD),
                         ("szExeFile", wintypes.WCHAR * 260)]
 
-        kernel32 = ctypes.windll.kernel32
-        # TH32CS_SNAPPROCESS = 0x2
-        snap = kernel32.CreateToolhelp32Snapshot(0x2, 0)
-        if not snap or snap == -1:
+        kernel32 = _win32_kernel32()
+        snap = kernel32.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
+        invalid = ctypes.c_void_p(-1).value
+        if not snap or snap == invalid:
             return 0
         try:
             entry = PROCESSENTRY32W()
@@ -681,54 +779,104 @@ def _parent_pid(pid):
     return 0
 
 
-def _kill_process_tree(pid):
-    """우리 exe 프로세스 트리만 강제 종료한다."""
-    if not pid or pid == os.getpid():
+def _self_protected_pids(parent_pid=0):
+    """교체 도우미 자기 자신과 자기 부트로더 PID를 보호 목록으로 반환."""
+    my_pid = os.getpid()
+    protected = {my_pid}
+    my_parent = _parent_pid(my_pid)
+    if (my_parent and my_parent != int(parent_pid or 0)
+            and _is_our_exe_name(_process_image_name(my_parent))):
+        protected.add(my_parent)
+    return protected
+
+
+def _kill_single_process(pid, protected=None, role="process", target_dir=None):
+    """우리 exe 단일 PID만 강제 종료한다 (/T 트리 종료 금지).
+
+    onefile 도우미는 부모의 자식 프로세스로 뜰 수 있어 taskkill /T를
+    쓰면 도우미 자기 자신까지 함께 죽는다(build-56 실기기 장애 원인).
+    """
+    pid = int(pid or 0)
+    protected = set(protected or _self_protected_pids())
+    if not pid or pid in protected:
+        if target_dir:
+            log(f"단건 종료 건너뜀 role={role} pid={pid} reason=protected",
+                base=target_dir)
         return False
     if os.name == "nt":
+        img = _process_image_name(pid)
+        if not _is_our_exe_name(img):
+            if target_dir:
+                log(f"단건 종료 건너뜀 role={role} pid={pid} "
+                    f"reason=image_mismatch image={img!r}", base=target_dir)
+            return False
+        if target_dir:
+            log(f"단건 강제 종료 시도 role={role} pid={pid} image={img}",
+                base=target_dir)
         try:
-            subprocess.run(
-                ["taskkill", "/PID", str(int(pid)), "/T", "/F"],
+            res = subprocess.run(
+                ["taskkill", "/PID", str(pid), "/F"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=15,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            return True
-        except Exception:
+            ok = res.returncode == 0
+            if target_dir:
+                log(f"단건 강제 종료 결과 role={role} pid={pid} "
+                    f"ok={ok} rc={res.returncode}", base=target_dir)
+            return ok
+        except Exception as e:
+            if target_dir:
+                log(f"단건 강제 종료 예외 role={role} pid={pid} err={e!r}",
+                    base=target_dir)
             return False
     try:
-        os.kill(int(pid), 9)
+        os.kill(pid, 9)
         return True
     except (OSError, ValueError):
         return False
 
 
 def _ensure_parent_gone(parent_pid, target_dir, tag):
-    """부모 종료를 기다리고, 안 끝나면 우리 exe만 강제 종료한다.
-
-    부모가 패치 창을 닫고도 프로세스가 남아 있으면 exe 잠금과
-    단일 실행 뮤텍스를 계속 쥐어 교체가 끝나지 않는다. 부모
-    pid와 그 부트로더(pid의 부모) 모두 실행 파일 이름이 우리
-    exe일 때만 종료해 엉뚱한 프로세스를 건드리지 않는다.
-    """
+    """부모 종료를 기다리고, 안 끝나면 자기 자신을 제외하고 단건 종료한다."""
+    parent_pid = int(parent_pid or 0)
+    protected = _self_protected_pids(parent_pid)
+    log(f"부모 종료 대기 시작 latest={tag} parent_pid={parent_pid} "
+        f"self_pid={os.getpid()} protected={sorted(protected)}",
+        base=target_dir)
+    if not parent_pid:
+        log(f"부모 종료 대기 생략 latest={tag} reason=no_parent_pid",
+            base=target_dir)
+        return
+    # 부모를 종료하기 전에 부모의 부트로더 PID를 먼저 확보한다.
+    bootloader = _parent_pid(parent_pid) if os.name == "nt" else 0
     _wait_for_pid(parent_pid, timeout=15)
-    if not parent_pid or _process_image_name(parent_pid) is None:
-        # 이미 종료했거나 확인할 수 없으면 잠금 대기로 넘어간다.
-        if os.name != "nt":
-            return
-        try:
-            os.kill(int(parent_pid), 0)
-        except (OSError, ValueError):
-            return
-        if _process_image_name(parent_pid) is None:
-            return
+    parent_alive = _is_pid_alive(parent_pid)
+    parent_img = _process_image_name(parent_pid) if parent_alive else None
+    boot_alive = _is_pid_alive(bootloader) if bootloader else False
+    boot_img = _process_image_name(bootloader) if boot_alive else None
+    log(f"부모 종료 대기 결과 latest={tag} parent_pid={parent_pid} "
+        f"alive={parent_alive} image={parent_img!r} "
+        f"bootloader={bootloader} boot_alive={boot_alive} "
+        f"boot_image={boot_img!r}", base=target_dir)
+    if not parent_alive and not (boot_alive and _is_our_exe_name(boot_img)):
+        return
     log(f"부모 프로세스가 안 끝나 강제 종료 latest={tag} "
-        f"parent_pid={parent_pid}", base=target_dir)
-    bootloader = _parent_pid(parent_pid)
-    if bootloader and _process_image_name(bootloader) == EXE_NAME:
-        _kill_process_tree(bootloader)
-    if _process_image_name(parent_pid) == EXE_NAME:
-        _kill_process_tree(parent_pid)
-    _wait_for_pid(parent_pid, timeout=10)
+        f"parent_pid={parent_pid} bootloader={bootloader}", base=target_dir)
+    # 1) 부모 Python 프로세스(parent_pid)만 단건 종료 (/T 절대 금지).
+    if parent_alive:
+        _kill_single_process(parent_pid, protected=protected,
+                             role="parent", target_dir=target_dir)
+        _wait_for_pid(parent_pid, timeout=5)
+    # 2) 부모 부트로더가 아직 남아 있고 우리 보호 목록 밖이면 단건 종료.
+    if bootloader and bootloader not in protected \
+            and _is_pid_alive(bootloader):
+        _kill_single_process(bootloader, protected=protected,
+                             role="bootloader", target_dir=target_dir)
+        _wait_for_pid(bootloader, timeout=5)
+    log(f"부모 종료 후 대기 완료 latest={tag} parent_pid={parent_pid} "
+        f"parent_still_alive={_is_pid_alive(parent_pid)} "
+        f"boot_still_alive={_is_pid_alive(bootloader) if bootloader else False}",
+        base=target_dir)
 
 
 def _wait_unlocked(path, timeout=60):
@@ -881,7 +1029,8 @@ def _launch_and_wait_ready(target_dir, flag, tag, expect_build=None,
     log(f"재실행 신호 없음 flag={flag} latest={tag} "
         f"exit={proc.poll()}", base=target_dir)
     if proc.poll() is None:
-        _kill_process_tree(proc.pid)
+        _kill_single_process(proc.pid, role="relaunch_timeout",
+                             target_dir=target_dir)
     return False
 
 
@@ -935,8 +1084,7 @@ def apply_update_cli(argv, progress=None):
         global _HELPER_MUTEX_HANDLE
         if _HELPER_MUTEX_HANDLE and os.name == "nt":
             try:
-                import ctypes
-                ctypes.windll.kernel32.CloseHandle(_HELPER_MUTEX_HANDLE)
+                _win32_kernel32().CloseHandle(_HELPER_MUTEX_HANDLE)
             except Exception:
                 pass
         _HELPER_MUTEX_HANDLE = None
@@ -964,19 +1112,20 @@ def _apply_update_cli(argv, progress=None):
     tag = opts.get("tag") or "unknown"
     token = opts.get("update-token") or ""
     parent_pid = int(opts.get("parent-pid") or 0)
-    # 부모가 종료해도 되는지 판단할 시작 신호를 가장 먼저 남긴다.
-    write_status(target_dir, "helper-started.json",
-                 {"token": token, "tag": tag})
-    _progress(70, f"새 패치 {tag} 교체 준비 중…")
-    log(f"교체 시작 latest={tag} parent_pid={parent_pid}",
-        base=target_dir)
-    # 반복 실행으로 도우미가 쌓이면 같은 파일을 두고 경쟁해
-    # 교체가 끝나지 않는다. 도우미는 한 번에 하나만 돈다.
-    if not acquire_single_instance(wait_seconds=120,
+    set_log_base(target_dir)
+    # 도우미 뮤텍스를 먼저 획득해야 중복 도우미가 실행 중인 첫 도우미의
+    # helper-started.json 신호를 덮어쓰지 않는다.
+    if not acquire_single_instance(wait_seconds=0,
                                    name=HELPER_MUTEX_NAME):
-        log(f"다른 교체 도우미가 실행 중이라 종료 latest={tag}",
+        log(f"다른 교체 도우미가 이미 실행 중이라 종료 (중복 차단) "
+            f"latest={tag} parent_pid={parent_pid} helper_pid={os.getpid()}",
             base=target_dir)
         return 2
+    write_status(target_dir, "helper-started.json",
+                 {"token": token, "tag": tag, "helper_pid": os.getpid()})
+    _progress(70, f"새 패치 {tag} 교체 준비 중…")
+    log(f"교체 시작 latest={tag} parent_pid={parent_pid} "
+        f"helper_pid={os.getpid()} token={token}", base=target_dir)
     cancel = read_status(target_dir, "cancel.json") or {}
     if token and cancel.get("token") == token:
         log(f"부모가 옛 버전 실행을 택해 교체 취소 latest={tag}",

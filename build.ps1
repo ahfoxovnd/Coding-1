@@ -140,6 +140,148 @@ $manifest = [ordered]@{
 }
 $manifest | ConvertTo-Json | Set-Content -LiteralPath "package\manifest.json" -Encoding utf8
 
+# Step 5: Real Windows onefile E2E auto-patch smoke test (no mocking!)
+# Reproduces the exact stuck-parent 4-process chain:
+#   P_boot -> P_app (--self-test-e2e-parent, holds mutex, refuses to exit)
+#          -> H_boot -> H_app (--apply-update)
+# Also verifies a second duplicate helper exits with code 2 without
+# overwriting helper-started.json, and that the relaunched overlay writes ready.json.
+function Invoke-AutoPatchE2ESmokeTest {
+    param(
+        [Parameter(Mandatory = $true)][string]$PackageDir,
+        [Parameter(Mandatory = $true)][string]$Tag
+    )
+    Write-Host "==> E2E auto-patch smoke test (real Windows onefile stuck parent -> helper -> replace -> relaunch)"
+    $tmpRoot = Join-Path $env:TEMP ("tft-e2e-" + [guid]::NewGuid().ToString("N"))
+    $tmpTarget = Join-Path $tmpRoot "target"
+    $tmpExtract = Join-Path $tmpRoot "extract"
+    New-Item -ItemType Directory -Force -Path $tmpTarget, $tmpExtract | Out-Null
+    try {
+        Copy-Item (Join-Path $PackageDir "*") $tmpTarget -Recurse -Force
+        Copy-Item (Join-Path $PackageDir "*") $tmpExtract -Recurse -Force
+        "build-00" | Set-Content -LiteralPath (Join-Path $tmpTarget "version.txt") -Encoding utf8
+
+        $targetExe = Join-Path $tmpTarget "TFT-Augment-Overlay.exe"
+        $extractExe = Join-Path $tmpExtract "TFT-Augment-Overlay.exe"
+        $startedPath = Join-Path $tmpTarget "_update_status\helper-started.json"
+        $readyPath = Join-Path $tmpTarget "_update_status\ready.json"
+        $logPath = Join-Path $tmpTarget "update_log.txt"
+        $crashPath = Join-Path $tmpTarget "crash_log.txt"
+
+        $parentProc = Start-Process -FilePath $targetExe -ArgumentList @("--self-test-e2e-parent", $tmpExtract, $Tag) -WorkingDirectory $tmpTarget -PassThru
+
+        # Wait up to 45s for the real helper to acquire mutex and write helper-started.json
+        $startedRaw = $null
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($sw.Elapsed.TotalSeconds -lt 45) {
+            if (Test-Path -LiteralPath $startedPath) {
+                $startedRaw = Get-Content -LiteralPath $startedPath -Raw -Encoding utf8
+                if ($startedRaw) { break }
+            }
+            Start-Sleep -Milliseconds 150
+        }
+        if (-not $startedRaw) {
+            throw "E2E FAIL: helper-started.json did not appear within 45s"
+        }
+        Write-Host "    helper-started.json: $($startedRaw.Trim())"
+
+        # Immediately launch a duplicate helper while first helper holds the mutex
+        $dupProc = Start-Process -FilePath $extractExe -ArgumentList @(
+            "--apply-update",
+            "--target-dir", $tmpTarget,
+            "--extract-dir", $tmpExtract,
+            "--tag", $Tag,
+            "--parent-pid", "0",
+            "--update-token", "dup-e2e-test"
+        ) -WorkingDirectory $tmpExtract -Wait -PassThru
+        Write-Host "    duplicate helper exit code: $($dupProc.ExitCode)"
+        if ($dupProc.ExitCode -ne 2) {
+            throw "E2E FAIL: expected duplicate helper exit code 2, got $($dupProc.ExitCode)"
+        }
+        $startedAfter = Get-Content -LiteralPath $startedPath -Raw -Encoding utf8
+        if ($startedAfter.Trim() -ne $startedRaw.Trim()) {
+            throw "E2E FAIL: duplicate helper overwrote helper-started.json ($startedRaw -> $startedAfter)"
+        }
+        Write-Host "    duplicate helper blocked and helper-started.json preserved"
+
+        # Wait up to 120s for full replace + relaunch + ready.json completion
+        $done = $false
+        $sw2 = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($sw2.Elapsed.TotalSeconds -lt 120) {
+            $logNow = if (Test-Path -LiteralPath $logPath) { Get-Content -LiteralPath $logPath -Raw -Encoding utf8 } else { "" }
+            if ((Test-Path -LiteralPath $readyPath) -and ($logNow -match [regex]::Escape("패치 완료·재실행 완료 latest=$Tag"))) {
+                $done = $true
+                break
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if (-not $done) {
+            throw "E2E FAIL: auto-patch did not complete within 120s"
+        }
+
+        $logText = Get-Content -LiteralPath $logPath -Raw -Encoding utf8
+        $readyJson = Get-Content -LiteralPath $readyPath -Raw -Encoding utf8 | ConvertFrom-Json
+        $verText = (Get-Content -LiteralPath (Join-Path $tmpTarget "version.txt") -Raw -Encoding utf8).Trim()
+        $stateJson = Get-Content -LiteralPath (Join-Path $tmpTarget "update_state.json") -Raw -Encoding utf8 | ConvertFrom-Json
+
+        foreach ($needle in @(
+            "다른 교체 도우미가 이미 실행 중이라 종료",
+            "부모 프로세스가 안 끝나 강제 종료",
+            "단건 강제 종료 시도 role=parent",
+            "단건 강제 종료 결과 role=parent",
+            "파일 잠금 해제 확인",
+            "교체 완료 latest=$Tag",
+            "재실행 완료 flag=--patched build=$Tag",
+            "패치 완료·재실행 완료 latest=$Tag"
+        )) {
+            if ($logText -notlike "*$needle*") {
+                throw "E2E FAIL: missing expected log line: $needle"
+            }
+        }
+        if ($readyJson.build -ne $Tag) { throw "E2E FAIL: ready.json build=$($readyJson.build), expected $Tag" }
+        if ($verText -ne $Tag) { throw "E2E FAIL: version.txt=$verText, expected $Tag" }
+        if ($stateJson.build -ne $Tag) { throw "E2E FAIL: update_state.json build=$($stateJson.build), expected $Tag" }
+        $parentExitSw = [System.Diagnostics.Stopwatch]::StartNew()
+        while (-not $parentProc.HasExited -and $parentExitSw.Elapsed.TotalSeconds -lt 10) {
+            Start-Sleep -Milliseconds 200
+        }
+        if (-not $parentProc.HasExited) { throw "E2E FAIL: stuck parent process is still running" }
+        if (Test-Path -LiteralPath $crashPath) {
+            $crashText = Get-Content -LiteralPath $crashPath -Raw -Encoding utf8
+            if ($crashText -match "Traceback|Exception|Fatal Python error") {
+                throw "E2E FAIL: unexpected error in crash_log.txt"
+            }
+        }
+        Write-Host "==> E2E auto-patch smoke test PASSED [$Tag]"
+        Write-Host "--- E2E update_log.txt ---"
+        Write-Host $logText
+    } catch {
+        Write-Host "==> E2E auto-patch smoke test FAILED: $_"
+        if (Test-Path -LiteralPath (Join-Path $tmpTarget "update_log.txt")) {
+            Write-Host "--- update_log.txt ---"
+            Get-Content -LiteralPath (Join-Path $tmpTarget "update_log.txt") -Encoding utf8 | Write-Host
+        }
+        if (Test-Path -LiteralPath (Join-Path $tmpTarget "crash_log.txt")) {
+            Write-Host "--- crash_log.txt ---"
+            Get-Content -LiteralPath (Join-Path $tmpTarget "crash_log.txt") -Encoding utf8 | Write-Host
+        }
+        throw
+    } finally {
+        # Clean up any leftover overlay process launched from $tmpTarget or $tmpExtract
+        Get-Process -Name "TFT-Augment-Overlay" -ErrorAction SilentlyContinue | ForEach-Object {
+            try {
+                if ($_.Path -and ($_.Path.StartsWith($tmpRoot, [System.StringComparison]::OrdinalIgnoreCase))) {
+                    Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+                }
+            } catch {}
+        }
+        Start-Sleep -Milliseconds 500
+        Remove-Item -LiteralPath $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Invoke-AutoPatchE2ESmokeTest -PackageDir "package" -Tag $BuildNumber
+
 Compress-Archive -Path "package\*" -DestinationPath "TFT-Augment-Overlay.zip" -Force
 
 # Report the produced zip

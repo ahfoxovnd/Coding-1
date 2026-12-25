@@ -11,12 +11,95 @@
 눈으로 확인하고, 틀리면 수동 입력으로 고치세요.
 게임 메모리를 읽거나 클릭을 대신하지 않습니다. 화면 캡처만 합니다.
 """
+import atexit
+import faulthandler
+import os
 import sys
+import threading
+import time
+
+_FAULT_LOG_FILE = None
+_EXIT_LOGGED = False
+_EXIT_REASON = "unknown"
+
+
+def _install_crash_hooks(role="main"):
+    """종료 원인이 반드시 로그에 남도록 예외·크래시 훅을 설치한다.
+
+    PyInstaller --windowed 빌드에서는 콘솔이 없어 예외나 네이티브
+    크래시(세그폴트/액세스 위반)가 나도 흔적 없이 꺼질 수 있다.
+    faulthandler(C 레벨 크래시), sys.excepthook, threading.excepthook,
+    atexit을 모두 crash_log.txt 및 update_log.txt에 연결한다.
+    """
+    global _FAULT_LOG_FILE
+    import updater as _upd
+    if _FAULT_LOG_FILE is None:
+        try:
+            _FAULT_LOG_FILE = open(
+                _upd.crash_log_path(), "a", encoding="utf-8", buffering=1)
+            _FAULT_LOG_FILE.write(
+                f"\n=== session[{role}] {time.strftime('%Y-%m-%d %H:%M:%S')} "
+                f"build={_upd.current_version()} pid={os.getpid()} "
+                f"args={sys.argv[1:]!r} ===\n")
+            _FAULT_LOG_FILE.flush()
+            faulthandler.enable(file=_FAULT_LOG_FILE, all_threads=True)
+        except Exception:
+            _FAULT_LOG_FILE = None
+
+    _orig_excepthook = sys.excepthook
+
+    def _sys_hook(exc_type, exc_value, exc_tb):
+        global _EXIT_REASON
+        _EXIT_REASON = f"{role}.unhandled:{getattr(exc_type, '__name__', exc_type)}"
+        _upd.log_exception(f"{role}.sys.excepthook",
+                           exc_type, exc_value, exc_tb)
+        try:
+            _orig_excepthook(exc_type, exc_value, exc_tb)
+        except Exception:
+            pass
+
+    sys.excepthook = _sys_hook
+
+    if hasattr(threading, "excepthook"):
+        _orig_th_hook = threading.excepthook
+
+        def _thread_hook(args):
+            tname = getattr(getattr(args, "thread", None), "name", "?")
+            _upd.log_exception(
+                f"{role}.threading.excepthook[{tname}]",
+                args.exc_type, args.exc_value, args.exc_traceback)
+            try:
+                _orig_th_hook(args)
+            except Exception:
+                pass
+
+        threading.excepthook = _thread_hook
+
+    def _on_exit():
+        global _EXIT_LOGGED
+        if not _EXIT_LOGGED:
+            _EXIT_LOGGED = True
+            _upd.log(f"프로세스 종료[{role}] (atexit) pid={os.getpid()} "
+                     f"reason={_EXIT_REASON}")
+        if _FAULT_LOG_FILE is not None:
+            try:
+                _FAULT_LOG_FILE.flush()
+            except Exception:
+                pass
+
+    atexit.register(_on_exit)
+
 
 # 교체 도우미로 실행된 새 exe는 오버레이를 띄우지 않고 교체만 한다.
 # Tk·점수 모듈을 불러오기 전에 갈라야 도우미가 가볍고 안전하다.
 if "--apply-update" in sys.argv:
     import updater as _updater
+
+    if "--target-dir" in sys.argv:
+        _td_idx = sys.argv.index("--target-dir")
+        if _td_idx + 1 < len(sys.argv):
+            _updater.set_log_base(sys.argv[_td_idx + 1])
+    _install_crash_hooks("helper")
 
     def _run_helper_with_progress():
         """교체 도우미 진행 창.
@@ -68,7 +151,8 @@ if "--apply-update" in sys.argv:
                         bar.config(value=msg[1])
                         status.config(text=f"{msg[2]} {msg[1]}%")
                     elif msg[0] == "done":
-                        root.after(600 if msg[1] == 0 else 1200, root.destroy)
+                        delay = 0 if msg[1] == 2 else (600 if msg[1] == 0 else 1200)
+                        root.after(delay, root.destroy)
                         return
             except _queue.Empty:
                 pass
@@ -78,30 +162,31 @@ if "--apply-update" in sys.argv:
             try:
                 result["rc"] = _updater.apply_update_cli(
                     sys.argv[1:], progress=progress)
-            except BaseException as _e:
+            except BaseException:
                 _updater.log_exception("helper.work")
                 result["rc"] = 1
             ui_q.put(("done", result.get("rc", 1)))
 
         root.after(50, poll)
         root.after(60, lambda: _threading.Thread(
-            target=work, daemon=True).start())
+            target=work, daemon=True, name="update-helper").start())
         root.mainloop()
         return result.get("rc", 1)
 
     try:
-        raise SystemExit(_run_helper_with_progress())
+        _hrc = _run_helper_with_progress()
+        _EXIT_REASON = f"helper_rc:{_hrc}"
+        raise SystemExit(_hrc)
     except SystemExit:
         raise
     except Exception:
-        # 진행 창을 못 띄워도 교체 자체는 진행한다.
-        raise SystemExit(_updater.apply_update_cli(sys.argv[1:]))
+        # 진행 창을 못 띄워도 오류를 기록한 뒤 교체 자체는 진행한다.
+        _updater.log_exception("helper.gui")
+        _hrc = _updater.apply_update_cli(sys.argv[1:])
+        _EXIT_REASON = f"helper_headless_rc:{_hrc}"
+        raise SystemExit(_hrc)
 
-import atexit
-import faulthandler
-import os
 import queue
-import threading
 
 # OCR 모듈은 함수 안이 아니라 모듈 맨 위에서 불러온다.
 # 함수 안 지역 import만 있으면 PyInstaller 수집에서 빠질 수 있어
@@ -125,80 +210,11 @@ try:
     _ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception:
     pass
-import time
 import tkinter as tk
 from tkinter import ttk
 
 import scoring
 import updater
-
-_FAULT_LOG_FILE = None
-_EXIT_LOGGED = False
-_EXIT_REASON = "unknown"
-
-
-def _install_crash_hooks():
-    """종료 원인이 반드시 로그에 남도록 예외·크래시 훅을 설치한다.
-
-    PyInstaller --windowed 빌드에서는 콘솔이 없어 예외나 네이티브
-    크래시(세그폴트/액세스 위반)가 나도 흔적 없이 꺼질 수 있다.
-    faulthandler(C 레벨 크래시), sys.excepthook, threading.excepthook,
-    atexit을 모두 crash_log.txt 및 update_log.txt에 연결한다.
-    """
-    global _FAULT_LOG_FILE
-    try:
-        _FAULT_LOG_FILE = open(
-            updater.crash_log_path(), "a", encoding="utf-8", buffering=1)
-        _FAULT_LOG_FILE.write(
-            f"\n=== session {time.strftime('%Y-%m-%d %H:%M:%S')} "
-            f"build={updater.current_version()} pid={os.getpid()} "
-            f"args={sys.argv[1:]!r} ===\n")
-        _FAULT_LOG_FILE.flush()
-        faulthandler.enable(file=_FAULT_LOG_FILE, all_threads=True)
-    except Exception:
-        _FAULT_LOG_FILE = None
-
-    _orig_excepthook = sys.excepthook
-
-    def _sys_hook(exc_type, exc_value, exc_tb):
-        global _EXIT_REASON
-        _EXIT_REASON = f"unhandled:{getattr(exc_type, '__name__', exc_type)}"
-        updater.log_exception("sys.excepthook", exc_type, exc_value, exc_tb)
-        try:
-            _orig_excepthook(exc_type, exc_value, exc_tb)
-        except Exception:
-            pass
-
-    sys.excepthook = _sys_hook
-
-    if hasattr(threading, "excepthook"):
-        _orig_th_hook = threading.excepthook
-
-        def _thread_hook(args):
-            tname = getattr(getattr(args, "thread", None), "name", "?")
-            updater.log_exception(
-                f"threading.excepthook[{tname}]",
-                args.exc_type, args.exc_value, args.exc_traceback)
-            try:
-                _orig_th_hook(args)
-            except Exception:
-                pass
-
-        threading.excepthook = _thread_hook
-
-    def _on_exit():
-        global _EXIT_LOGGED
-        if not _EXIT_LOGGED:
-            _EXIT_LOGGED = True
-            updater.log(f"프로세스 종료 (atexit) pid={os.getpid()} "
-                        f"reason={_EXIT_REASON}")
-        if _FAULT_LOG_FILE is not None:
-            try:
-                _FAULT_LOG_FILE.flush()
-            except Exception:
-                pass
-
-    atexit.register(_on_exit)
 
 cfg = scoring.load_config()
 tier_data = scoring.load_tier_data()
@@ -303,6 +319,11 @@ class PatchWindow(tk.Tk):
         release = updater.check_release(timeout=updater.CHECK_TIMEOUT)
         if release:
             tag = release["tag"]
+            if updater.is_update_helper_running():
+                msg = f"패치 {tag} 교체가 이미 진행 중입니다 · 잠시 후 다시 실행하세요"
+                updater.log(msg)
+                self._finish(msg)
+                return
             # 진행률은 전체 과정 기준이다. 다운로드는 0~60%까지만
             # 차지하고, 검증·교체·재실행이 끝나야 100%가 된다.
             self._set(f"새 패치 {tag} 다운로드 중… 0%", 0)
@@ -1420,10 +1441,34 @@ def _self_test_ocr():
     return 0
 
 
+def _self_test_e2e_parent(extract_dir, tag):
+    """CI E2E 검증 전용: 부모가 종료하지 않는 실제 onefile 트리 재현."""
+    if not updater.acquire_single_instance(wait_seconds=10):
+        print("e2e parent FAIL: could not acquire single instance")
+        return 4
+    updater.log(f"E2E 부모 시작 pid={os.getpid()} tag={tag} "
+                f"extract={extract_dir}")
+    ok = updater.launch_helper(extract_dir, tag)
+    if not ok:
+        updater.log("E2E 부모 FAIL: launch_helper returned False")
+        return 5
+    updater.log(f"E2E 부모 대기 유지 (종료 거부 시뮬레이션) pid={os.getpid()}")
+    time.sleep(120)
+    updater.log(f"E2E 부모 시간 초과로 자연 종료 pid={os.getpid()}")
+    return 6
+
+
 if __name__ == "__main__":
     if "--self-test-ocr" in sys.argv:
         raise SystemExit(_self_test_ocr())
-    _install_crash_hooks()
+    if "--self-test-e2e-parent" in sys.argv:
+        _ei = sys.argv.index("--self-test-e2e-parent")
+        if _ei + 2 >= len(sys.argv):
+            raise SystemExit(4)
+        _install_crash_hooks("e2e-parent")
+        raise SystemExit(_self_test_e2e_parent(
+            sys.argv[_ei + 1], sys.argv[_ei + 2]))
+    _install_crash_hooks("main")
     updater.log(f"오버레이 시작 pid={os.getpid()} "
                 f"args={' '.join(sys.argv[1:]) or '-'}")
     try:
