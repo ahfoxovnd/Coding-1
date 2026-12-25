@@ -1453,10 +1453,7 @@ def _self_test_e2e_parent(extract_dir, tag):
         return 4
     updater.log(f"E2E 부모 시작 pid={os.getpid()} tag={tag} "
                 f"extract={extract_dir}")
-    if _FAULT_LOG_FILE is not None:
-        faulthandler.dump_traceback_later(10, repeat=True, file=_FAULT_LOG_FILE)
     ok = updater.launch_helper(extract_dir, tag)
-    faulthandler.cancel_dump_traceback_later()
     if not ok:
         updater.log("E2E 부모 FAIL: launch_helper returned False")
         return 5

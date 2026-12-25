@@ -960,6 +960,27 @@ assert '_install_crash_hooks("helper")' in _main_helper_part
 assert "_updater.set_log_base" in _main_helper_part
 assert "updater.is_update_helper_running()" in _main_src6
 
+# --apply-update 플래그가 맨 앞에 있어도 --target-dir을 삼키지 않아야 한다(build-57/58 실측 버그).
+with _tempfile.TemporaryDirectory() as _arg_td, \
+        _tempfile.TemporaryDirectory() as _arg_ext:
+    _updater.set_log_base(_arg_ext)
+    try:
+        _real_acq2 = _updater.acquire_single_instance
+        _updater.acquire_single_instance = lambda *a, **kw: False
+        try:
+            _rc_arg = _updater.apply_update_cli(
+                ["--apply-update", "--target-dir", _arg_td,
+                 "--extract-dir", _arg_ext, "--tag", "build-59",
+                 "--parent-pid", "0", "--update-token", "arg-tok"])
+            assert _rc_arg == 2
+        finally:
+            _updater.acquire_single_instance = _real_acq2
+        assert _os.path.isfile(_os.path.join(_arg_td, "update_log.txt")), \
+            "--apply-update가 --target-dir 값을 삼켰습니다"
+        assert not _os.path.isfile(_os.path.join(_arg_ext, "update_log.txt"))
+    finally:
+        _updater.set_log_base(None)
+
 # 자기 자신 보호 검증 + 중복 도우미 차단 시 helper-started.json 무손상 검증
 assert _updater._kill_single_process(_os.getpid(), protected={_os.getpid()}) is False
 with _tempfile.TemporaryDirectory() as _dup_td:

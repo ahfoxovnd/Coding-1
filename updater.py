@@ -1102,8 +1102,13 @@ def _apply_update_cli(argv, progress=None):
     opts = {}
     i = 0
     while i < len(argv):
-        if argv[i].startswith("--") and i + 1 < len(argv):
-            opts[argv[i][2:]] = argv[i + 1]
+        cur = argv[i]
+        if cur == "--apply-update":
+            i += 1
+            continue
+        if (cur.startswith("--") and i + 1 < len(argv)
+                and not argv[i + 1].startswith("--")):
+            opts[cur[2:]] = argv[i + 1]
             i += 2
         else:
             i += 1

@@ -246,6 +246,9 @@ function Invoke-AutoPatchE2ESmokeTest {
             Start-Sleep -Milliseconds 200
         }
         if (-not $parentProc.HasExited) { throw "E2E FAIL: stuck parent process is still running" }
+        if (Test-Path -LiteralPath (Join-Path $tmpExtract "_update_status\helper-started.json")) {
+            throw "E2E FAIL: helper-started.json leaked into extract dir"
+        }
         if (Test-Path -LiteralPath $crashPath) {
             $crashText = Get-Content -LiteralPath $crashPath -Raw -Encoding utf8
             if ($crashText -match "Traceback|Exception|Fatal Python error") {
