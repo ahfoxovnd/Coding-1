@@ -25,6 +25,7 @@ if "--apply-update" in sys.argv:
         과정 기준이다. 교체와 재실행 확인이 끝나기 전에는 100%가
         되지 않고, 100%가 되면 오버레이가 이미 켜진 상태다.
         """
+        import queue as _queue
         import threading as _threading
         import tkinter as _tk
         from tkinter import ttk as _ttk
@@ -49,24 +50,41 @@ if "--apply-update" in sys.argv:
                                mode="determinate", maximum=100, value=70)
         bar.pack(fill="x", padx=16, pady=14)
         result = {}
+        ui_q = _queue.Queue()
+
+        def _report_cb(exc, val, tb):
+            _updater.log_exception("helper.callback", exc, val, tb)
+
+        root.report_callback_exception = _report_cb
 
         def progress(percent, text):
-            def apply():
-                bar.config(value=percent)
-                status.config(text=f"{text} {percent}%")
-            root.after(0, apply)
+            ui_q.put(("progress", percent, text))
+
+        def poll():
+            try:
+                while True:
+                    msg = ui_q.get_nowait()
+                    if msg[0] == "progress":
+                        bar.config(value=msg[1])
+                        status.config(text=f"{msg[2]} {msg[1]}%")
+                    elif msg[0] == "done":
+                        root.after(600 if msg[1] == 0 else 1200, root.destroy)
+                        return
+            except _queue.Empty:
+                pass
+            root.after(50, poll)
 
         def work():
             try:
                 result["rc"] = _updater.apply_update_cli(
                     sys.argv[1:], progress=progress)
-            except Exception as _e:
-                _updater.log(f"교체 도우미 오류: {_e!r}")
+            except BaseException as _e:
+                _updater.log_exception("helper.work")
                 result["rc"] = 1
-            root.after(600 if result.get("rc") == 0 else 1200,
-                       root.destroy)
+            ui_q.put(("done", result.get("rc", 1)))
 
-        root.after(50, lambda: _threading.Thread(
+        root.after(50, poll)
+        root.after(60, lambda: _threading.Thread(
             target=work, daemon=True).start())
         root.mainloop()
         return result.get("rc", 1)
@@ -79,6 +97,9 @@ if "--apply-update" in sys.argv:
         # 진행 창을 못 띄워도 교체 자체는 진행한다.
         raise SystemExit(_updater.apply_update_cli(sys.argv[1:]))
 
+import atexit
+import faulthandler
+import os
 import queue
 import threading
 
@@ -110,6 +131,74 @@ from tkinter import ttk
 
 import scoring
 import updater
+
+_FAULT_LOG_FILE = None
+_EXIT_LOGGED = False
+_EXIT_REASON = "unknown"
+
+
+def _install_crash_hooks():
+    """종료 원인이 반드시 로그에 남도록 예외·크래시 훅을 설치한다.
+
+    PyInstaller --windowed 빌드에서는 콘솔이 없어 예외나 네이티브
+    크래시(세그폴트/액세스 위반)가 나도 흔적 없이 꺼질 수 있다.
+    faulthandler(C 레벨 크래시), sys.excepthook, threading.excepthook,
+    atexit을 모두 crash_log.txt 및 update_log.txt에 연결한다.
+    """
+    global _FAULT_LOG_FILE
+    try:
+        _FAULT_LOG_FILE = open(
+            updater.crash_log_path(), "a", encoding="utf-8", buffering=1)
+        _FAULT_LOG_FILE.write(
+            f"\n=== session {time.strftime('%Y-%m-%d %H:%M:%S')} "
+            f"build={updater.current_version()} pid={os.getpid()} "
+            f"args={sys.argv[1:]!r} ===\n")
+        _FAULT_LOG_FILE.flush()
+        faulthandler.enable(file=_FAULT_LOG_FILE, all_threads=True)
+    except Exception:
+        _FAULT_LOG_FILE = None
+
+    _orig_excepthook = sys.excepthook
+
+    def _sys_hook(exc_type, exc_value, exc_tb):
+        global _EXIT_REASON
+        _EXIT_REASON = f"unhandled:{getattr(exc_type, '__name__', exc_type)}"
+        updater.log_exception("sys.excepthook", exc_type, exc_value, exc_tb)
+        try:
+            _orig_excepthook(exc_type, exc_value, exc_tb)
+        except Exception:
+            pass
+
+    sys.excepthook = _sys_hook
+
+    if hasattr(threading, "excepthook"):
+        _orig_th_hook = threading.excepthook
+
+        def _thread_hook(args):
+            tname = getattr(getattr(args, "thread", None), "name", "?")
+            updater.log_exception(
+                f"threading.excepthook[{tname}]",
+                args.exc_type, args.exc_value, args.exc_traceback)
+            try:
+                _orig_th_hook(args)
+            except Exception:
+                pass
+
+        threading.excepthook = _thread_hook
+
+    def _on_exit():
+        global _EXIT_LOGGED
+        if not _EXIT_LOGGED:
+            _EXIT_LOGGED = True
+            updater.log(f"프로세스 종료 (atexit) pid={os.getpid()} "
+                        f"reason={_EXIT_REASON}")
+        if _FAULT_LOG_FILE is not None:
+            try:
+                _FAULT_LOG_FILE.flush()
+            except Exception:
+                pass
+
+    atexit.register(_on_exit)
 
 cfg = scoring.load_config()
 tier_data = scoring.load_tier_data()
@@ -164,22 +253,49 @@ class PatchWindow(tk.Tk):
         self.progress.pack(fill="x", padx=16, pady=14)
         self.result = None
         self.should_exit = False
-        self.after(50, lambda: threading.Thread(
-            target=self._work, daemon=True).start())
+        self._ui_queue = queue.Queue()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.after(50, self._poll_ui_queue)
+        self.after(60, lambda: threading.Thread(
+            target=self._work_safe, daemon=True, name="patch-check").start())
+
+    def report_callback_exception(self, exc, val, tb):
+        updater.log_exception("PatchWindow.callback", exc, val, tb)
+
+    def _on_close(self):
+        self.result = self.result or "패치 확인 창 닫음"
+        self.should_exit = False
+        self.destroy()
+
+    def _poll_ui_queue(self):
+        try:
+            while True:
+                item = self._ui_queue.get_nowait()
+                if item[0] == "set":
+                    self.status.config(text=item[1])
+                    if item[2] is not None:
+                        self.progress.config(value=item[2])
+                elif item[0] == "finish":
+                    self.result = item[1]
+                    self.should_exit = item[2]
+                    self.destroy()
+                    return
+        except queue.Empty:
+            pass
+        self.after(50, self._poll_ui_queue)
 
     def _set(self, text, percent=None):
-        def apply():
-            self.status.config(text=text)
-            if percent is not None:
-                self.progress.config(value=percent)
-        self.after(0, apply)
+        self._ui_queue.put(("set", text, percent))
 
     def _finish(self, result, should_exit=False):
-        def apply():
-            self.result = result
-            self.should_exit = should_exit
-            self.destroy()
-        self.after(0, apply)
+        self._ui_queue.put(("finish", result, should_exit))
+
+    def _work_safe(self):
+        try:
+            self._work()
+        except BaseException as e:
+            updater.log_exception("PatchWindow.work")
+            self._finish(f"패치 확인 중 오류, 기존 버전 실행: {e}")
 
     def _work(self):
         # 확인은 짧게 끊는다. 네트워크가 느리면 기존 버전으로
@@ -344,24 +460,42 @@ def ocr_screen():
             break
     debug["tesseract"] = tess_cmd or "못 찾음"
     region = cfg.get("scan_region", {})
-    with mss.mss() as sct:
-        # 게임이 주 모니터가 아닌 큰 모니터에 떠 있어도 잡히게
-        # 가장 큰 모니터를 캡처한다.
-        mon = max(sct.monitors[1:],
-                  key=lambda m: m["width"] * m["height"])
-        debug["monitor"] = (f"{mon['width']}x{mon['height']}"
-                            f"+{mon['left']}+{mon['top']}")
-        debug["monitors"] = len(sct.monitors) - 1
-        box = {
-            "left": mon["left"] + int(mon["width"] * region.get("left", 0)),
-            "top": mon["top"] + int(mon["height"] * region.get("top", 0)),
-            "width": int(mon["width"] * (region.get("right", 1)
-                                         - region.get("left", 0))),
-            "height": int(mon["height"] * (region.get("bottom", 1)
-                                           - region.get("top", 0))),
-        }
-        shot = sct.grab(box)
-        orig = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+    round_orig = None
+    try:
+        with mss.mss() as sct:
+            # 게임이 주 모니터가 아닌 큰 모니터에 떠 있어도 잡히게
+            # 가장 큰 모니터를 캡처한다.
+            monitors = sct.monitors[1:] or sct.monitors[:1]
+            mon = max(monitors, key=lambda m: m["width"] * m["height"])
+            debug["monitor"] = (f"{mon['width']}x{mon['height']}"
+                                f"+{mon['left']}+{mon['top']}")
+            debug["monitors"] = max(0, len(sct.monitors) - 1)
+            box = {
+                "left": mon["left"] + int(mon["width"] * region.get("left", 0)),
+                "top": mon["top"] + int(mon["height"] * region.get("top", 0)),
+                "width": max(1, int(mon["width"] * (region.get("right", 1)
+                                                    - region.get("left", 0)))),
+                "height": max(1, int(mon["height"] * (region.get("bottom", 1)
+                                                      - region.get("top", 0)))),
+            }
+            shot = sct.grab(box)
+            orig = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+            # 라운드 표기(2-1 등)는 scan_region 위쪽(y=0.0~0.09)에 있어
+            # orig에서 자르면 음수 좌표(검은 영역)가 되므로 모니터에서
+            # 별도로 캡처한다.
+            r_left = mon["left"] + int(mon["width"] * 0.42)
+            r_top = mon["top"]
+            r_width = max(1, int(mon["width"] * 0.16))
+            r_height = max(1, int(mon["height"] * 0.09))
+            r_shot = sct.grab({
+                "left": r_left, "top": r_top,
+                "width": r_width, "height": r_height,
+            })
+            round_orig = Image.frombytes(
+                "RGB", r_shot.size, r_shot.bgra, "raw", "BGRX")
+    except Exception as e:
+        updater.log_exception("ocr_screen.capture")
+        return None, f"화면 캡처 실패: {e}", [], [], debug
     debug["capture"] = f"{orig.width}x{orig.height}"
     debug["mean_brightness"] = round(
         ImageStat.Stat(orig.convert("L")).mean[0], 1)
@@ -422,16 +556,39 @@ def ocr_screen():
         _rh = region.get("bottom", 1) - _rt
 
         def crop_ratio(x0, y0, x1, y1):
-            return orig.crop((
-                int(orig.width * (x0 - _rl) / _rw),
-                int(orig.height * (y0 - _rt) / _rh),
-                int(orig.width * (x1 - _rl) / _rw),
-                int(orig.height * (y1 - _rt) / _rh)))
+            px0 = max(0, min(orig.width, int(orig.width * (x0 - _rl) / _rw)))
+            py0 = max(0, min(orig.height, int(orig.height * (y0 - _rt) / _rh)))
+            px1 = max(0, min(orig.width, int(orig.width * (x1 - _rl) / _rw)))
+            py1 = max(0, min(orig.height, int(orig.height * (y1 - _rt) / _rh)))
+            if px1 <= px0 or py1 <= py0:
+                return None
+            return orig.crop((px0, py0, px1, py1))
+
+        # Pillow Image는 멀티스레드 동시 crop이 보장되지 않으므로,
+        # 스레드 풀에 넘기기 전에 메인 OCR 스레드에서 모든 영역을
+        # 독립된 그레이스케일 이미지로 미리 잘라 둔다.
+        orig.load()
+        header_gray = crop_ratio(0.35, 0.30, 0.65, 0.40)
+        header_gray = header_gray.convert("L") if header_gray else None
+        round_gray = round_orig.convert("L") if round_orig is not None else None
+        card_jobs = []
+        for cx in (0.275, 0.500, 0.725):
+            body_crop = crop_ratio(cx - 0.105, 0.34, cx + 0.105, 0.74)
+            body_gray = body_crop.convert("L") if body_crop else None
+            title_grays = []
+            for _dx in (0.0, -0.02, 0.02):
+                tc = crop_ratio(cx + _dx - 0.12, 0.42,
+                                cx + _dx + 0.12, 0.54)
+                if tc:
+                    title_grays.append(tc.convert("L"))
+            card_jobs.append((body_gray, title_grays))
 
         def read_header():
-            header = crop_ratio(0.35, 0.30, 0.65, 0.40).convert("L")
-            header = header.resize((header.width * 2, header.height * 2),
-                                   Image.LANCZOS)
+            if header_gray is None:
+                return []
+            header = header_gray.resize(
+                (header_gray.width * 2, header_gray.height * 2),
+                Image.LANCZOS)
             lines = []
             for variant in variants(header):
                 t = counted_read(variant, 6).strip()
@@ -441,27 +598,26 @@ def ocr_screen():
                     break
             return lines
 
-        def read_card(cx):
-            crop = crop_ratio(cx - 0.105, 0.34, cx + 0.105, 0.74)
-            crop = crop.convert("L")
-            crop = crop.resize((crop.width * 2, crop.height * 2),
-                               Image.LANCZOS)
+        def read_card(job):
+            body_gray, title_grays = job
             card_lines = []
-            for variant in variants(crop)[:2]:
-                t = counted_read(variant, 6).strip()
-                if t and t not in card_lines:
-                    card_lines.append(t)
-                if card_lines and len("".join(card_lines)) >= 20:
-                    break
+            if body_gray is not None:
+                crop = body_gray.resize(
+                    (body_gray.width * 2, body_gray.height * 2),
+                    Image.LANCZOS)
+                for variant in variants(crop)[:2]:
+                    t = counted_read(variant, 6).strip()
+                    if t and t not in card_lines:
+                        card_lines.append(t)
+                    if card_lines and len("".join(card_lines)) >= 20:
+                        break
             # 제목 띠: 가운데 위치 한 변형부터 읽고, 못 읽었을 때만
             # 좌우로 옮긴 위치와 다른 변형을 추가로 읽는다. 셋째
             # 카드 제목이 반복해서 안 읽히는 경우를 위한 fallback이다.
             title_lines = []
-            for _dx in (0.0, -0.02, 0.02):
-                title_crop = crop_ratio(cx + _dx - 0.12, 0.42,
-                                        cx + _dx + 0.12, 0.54).convert("L")
-                title_crop = title_crop.resize(
-                    (title_crop.width * 3, title_crop.height * 3),
+            for title_gray in title_grays:
+                title_crop = title_gray.resize(
+                    (title_gray.width * 3, title_gray.height * 3),
                     Image.LANCZOS)
                 for variant in variants(title_crop)[:2]:
                     t = counted_read(variant, 7).strip()
@@ -474,18 +630,18 @@ def ocr_screen():
             return "\n".join(title_lines + card_lines)
 
         def read_round():
-            # 라운드 표기(2-1 등)는 화면 맨 위 가운데에 있다.
-            # 전체 화면 OCR을 빼도 스테이지 판정이 되게 따로 읽는다.
-            strip = crop_ratio(0.42, 0.0, 0.58, 0.09).convert("L")
-            strip = strip.resize((strip.width * 2, strip.height * 2),
-                                 Image.LANCZOS)
+            if round_gray is None:
+                return ""
+            strip = round_gray.resize(
+                (round_gray.width * 2, round_gray.height * 2),
+                Image.LANCZOS)
             return counted_read(variants(strip)[0], 6).strip()
 
         with ThreadPoolExecutor(max_workers=5) as _pool:
             _header_future = _pool.submit(read_header)
             _round_future = _pool.submit(read_round)
-            _card_futures = [_pool.submit(read_card, cx)
-                             for cx in (0.275, 0.500, 0.725)]
+            _card_futures = [_pool.submit(read_card, job)
+                             for job in card_jobs]
             header_lines = _header_future.result()
             round_line = _round_future.result()
             card_texts = [f.result() for f in _card_futures]
@@ -557,14 +713,28 @@ class BadgeOverlay(tk.Toplevel):
 
     def _click_through(self):
         """Windows에서 배지가 마우스 클릭을 가로채지 않게 한다."""
+        if os.name != "nt":
+            return
         try:
             import ctypes
-            hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
-            style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
-            ctypes.windll.user32.SetWindowLongW(
-                hwnd, -20, style | 0x80000 | 0x20)  # LAYERED | TRANSPARENT
-        except Exception:
-            pass
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            user32.GetParent.argtypes = [wintypes.HWND]
+            user32.GetParent.restype = wintypes.HWND
+            user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+            user32.GetWindowLongW.restype = wintypes.LONG
+            user32.SetWindowLongW.argtypes = [
+                wintypes.HWND, ctypes.c_int, wintypes.LONG]
+            user32.SetWindowLongW.restype = wintypes.LONG
+            hwnd = user32.GetParent(wintypes.HWND(self.winfo_id()))
+            if not hwnd:
+                hwnd = wintypes.HWND(self.winfo_id())
+            if hwnd:
+                style = user32.GetWindowLongW(hwnd, -20)
+                user32.SetWindowLongW(
+                    hwnd, -20, style | 0x80000 | 0x20)  # LAYERED | TRANSPARENT
+        except Exception as e:
+            updater.log(f"배지 클릭 통과 설정 실패(무시): {e!r}")
 
     def _rounded_rect(self, x0, y0, x1, y1, r, **kw):
         """둥근 사각형 배지 배경/테두리를 그린다."""
@@ -587,13 +757,19 @@ class BadgeOverlay(tk.Toplevel):
                       cand.get("recommended"))
                      for cand in candidates[:3])
         if _sig == self._last_badge_sig:
-            self.deiconify()
-            self.lift()
+            try:
+                self.deiconify()
+                self.lift()
+            except tk.TclError as e:
+                updater.log(f"배지 창 표시 오류(무시): {e}")
             return
         self._last_badge_sig = _sig
         # 투명 창은 지운 영역이 다시 칠해지지 않아 잔상이 남으므로
         # 숨겼다가 다시 띄워 전체를 새로 그리게 한다.
-        self.withdraw()
+        try:
+            self.withdraw()
+        except tk.TclError:
+            pass
         c.delete("all")
         # 카드 자리(slot)를 아는 후보는 1~2개만 읽혀도 그 자리에
         # 배지를 붙인다. 자리를 모르거나 이름 미확인인 후보 하나
@@ -663,13 +839,19 @@ class BadgeOverlay(tk.Toplevel):
             else:
                 c.create_text(cx, top + bh * 0.52, text=sub, fill=color,
                               font=(UI_FONT, font_size, "bold"))
-        self.deiconify()
-        self.lift()
+        try:
+            self.deiconify()
+            self.lift()
+        except tk.TclError as e:
+            updater.log(f"배지 창 표시 오류(무시): {e}")
 
     def hide(self):
         self._last_badge_sig = None
         self.canvas.delete("all")
-        self.withdraw()
+        try:
+            self.withdraw()
+        except tk.TclError:
+            pass
 
 
 class App(tk.Tk):
@@ -721,12 +903,37 @@ class App(tk.Tk):
         # '펼치기 +'를 누르면 최신 인식 결과까지 그대로 펼쳐진다.
         self.update_idletasks()
         self.toggle_collapse()
+        try:
+            self.deiconify()
+            self.lift()
+        except tk.TclError as e:
+            updater.log(f"메인 창 표시 오류(무시): {e}")
         self.refresh()
+        self.protocol("WM_DELETE_WINDOW", self._on_wm_close)
         self.after(300, self._tick)
         self.after(200, self._poll_queue)
         # 창이 실제로 떴음을 교체 도우미에게 알린다. 신호가 없으면
         # 도우미가 옛 버전으로 롤백해 다시 켠다.
         updater.write_ready_marker()
+
+    def report_callback_exception(self, exc, val, tb):
+        updater.log_exception("App.callback", exc, val, tb)
+        try:
+            self.state_label.config(text="오류(로그 확인)")
+        except Exception:
+            pass
+
+    def _on_wm_close(self):
+        global _EXIT_REASON
+        _EXIT_REASON = "WM_DELETE_WINDOW"
+        self.destroy()
+
+    def destroy(self):
+        global _EXIT_REASON
+        if _EXIT_REASON == "unknown":
+            _EXIT_REASON = "App.destroy"
+        updater.log(f"오버레이 창 닫힘 reason={_EXIT_REASON}")
+        super().destroy()
 
     def _apply_theme(self):
         """팝업을 TFT 카드 느낌의 다크 네이비 + 골드 테마로 꾸민다."""
@@ -957,11 +1164,16 @@ class App(tk.Tk):
         stage, tier = self.stage.get(), self.tier.get()
 
         def work():
-            text, err, samples, card_texts, debug = ocr_screen()
+            try:
+                text, err, samples, card_texts, debug = ocr_screen()
+            except Exception as e:
+                updater.log_exception("App.ocr_worker")
+                text, err, samples, card_texts, debug = (
+                    None, f"OCR 스레드 오류: {e}", [], [], {})
             self._queue.put(("scan", text, err, stage, tier, samples,
                              card_texts, debug))
 
-        threading.Thread(target=work, daemon=True).start()
+        threading.Thread(target=work, daemon=True, name="ocr-worker").start()
 
     def _poll_queue(self):
         try:
@@ -974,6 +1186,8 @@ class App(tk.Tk):
                 if item[0] == "quit_for_update":
                     # 교체 배치가 기다리고 있다. 메인 스레드에서
                     # 확실히 종료해 exe 잠금을 푼다.
+                    global _EXIT_REASON
+                    _EXIT_REASON = "quit_for_update"
                     self.destroy()
                     return
                 (_tag, text, err, stage, tier, samples,
@@ -1209,18 +1423,46 @@ def _self_test_ocr():
 if __name__ == "__main__":
     if "--self-test-ocr" in sys.argv:
         raise SystemExit(_self_test_ocr())
-    # 패치 도우미가 다시 켠 경우 옛 프로세스가 아직 종료 중일 수
-    # 있어 단일 실행 잠금을 잠깐 기다린다. 안 기다리면 새 버전이
-    # '이미 실행 중'으로 조용히 꺼진다.
-    _wait = 30 if ("--patched" in sys.argv
-                   or "--update-failed" in sys.argv) else 0
-    if not updater.acquire_single_instance(wait_seconds=_wait):
-        updater.log("이미 실행 중이라 두 번째 실행을 종료합니다")
-        raise SystemExit(0)
-    _should_exit, _startup_status = run_startup_patch()
-    if _should_exit:
-        # 부트로더 정리가 늦어져도 재실행된 새 버전이 단일 실행
-        # 잠금에 막히지 않게 먼저 놓는다.
-        updater.release_single_instance()
-        raise SystemExit(0)
-    App(_startup_status).mainloop()
+    _install_crash_hooks()
+    updater.log(f"오버레이 시작 pid={os.getpid()} "
+                f"args={' '.join(sys.argv[1:]) or '-'}")
+    try:
+        # 패치 도우미가 다시 켠 경우 옛 프로세스가 아직 종료 중일 수
+        # 있어 단일 실행 잠금을 잠깐 기다린다. 안 기다리면 새 버전이
+        # '이미 실행 중'으로 조용히 꺼진다.
+        _wait = 30 if ("--patched" in sys.argv
+                       or "--update-failed" in sys.argv) else 0
+        if not updater.acquire_single_instance(wait_seconds=_wait):
+            _EXIT_REASON = "single_instance_exists"
+            updater.log("이미 실행 중이라 두 번째 실행을 종료합니다")
+            raise SystemExit(0)
+        _should_exit, _startup_status = run_startup_patch()
+        if _should_exit:
+            _EXIT_REASON = "handoff_to_update_helper"
+            updater.log("교체 도우미 인계를 위해 부모 종료")
+            # 부트로더 정리가 늦어져도 재실행된 새 버전이 단일 실행
+            # 잠금에 막히지 않게 먼저 놓는다.
+            updater.release_single_instance()
+            raise SystemExit(0)
+        _app = App(_startup_status)
+        updater.log(f"오버레이 메인루프 진입 status={_startup_status!r}")
+        _app.mainloop()
+        if _EXIT_REASON == "unknown":
+            _EXIT_REASON = "mainloop_returned"
+        updater.log(f"오버레이 메인루프 반환 reason={_EXIT_REASON}")
+    except SystemExit as _se:
+        if _EXIT_REASON == "unknown":
+            _EXIT_REASON = f"SystemExit:{_se.code!r}"
+        updater.log(f"오버레이 SystemExit code={_se.code!r} "
+                    f"reason={_EXIT_REASON}")
+        raise
+    except BaseException:
+        _EXIT_REASON = "unhandled_main_exception"
+        updater.log_exception("main")
+        raise
+    finally:
+        if _FAULT_LOG_FILE is not None:
+            try:
+                _FAULT_LOG_FILE.flush()
+            except Exception:
+                pass

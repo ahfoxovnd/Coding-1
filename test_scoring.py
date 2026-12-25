@@ -903,3 +903,38 @@ assert "ThreadPoolExecutor" in _main_src5
 assert "ocr_passes" in _main_src5 and "scan_seconds" in _main_src5
 assert "초 간격 시작" in _main_src5
 print("인식 속도·표시 문구 테스트 통과")
+
+# build-55 실기기 조용한 종료 대응(2026-12-25): 예외·크래시 로그,
+# PatchWindow/도우미 큐 기반 스레드 안전성, OCR 사전 크롭·라운드
+# 별도 캡처, 64비트 ctypes 시그니처, 메인루프 종료 사유 기록
+_main_src6 = open("main.py", encoding="utf-8").read()
+assert "faulthandler.enable" in _main_src6
+assert "sys.excepthook" in _main_src6
+assert "threading.excepthook" in _main_src6
+assert "report_callback_exception" in _main_src6
+assert "atexit.register" in _main_src6
+assert "오버레이 메인루프 진입" in _main_src6
+assert "오버레이 메인루프 반환" in _main_src6
+assert "오버레이 창 닫힘" in _main_src6
+assert "self._ui_queue = queue.Queue()" in _main_src6
+assert "self.after(0, apply)" not in _main_src6
+assert "root.after(0, apply)" not in _main_src6
+assert "round_orig" in _main_src6
+assert "orig.load()" in _main_src6
+assert "user32.GetParent.restype = wintypes.HWND" in _main_src6
+assert "user32.SetWindowLongW.argtypes" in _main_src6
+
+with _tempfile.TemporaryDirectory() as _log_td:
+    try:
+        raise RuntimeError("boom-log-test")
+    except RuntimeError:
+        _updater.log_exception("unit-test", base=_log_td)
+    _crash_txt = open(_os.path.join(_log_td, "crash_log.txt"),
+                      encoding="utf-8").read()
+    _upd_txt = open(_os.path.join(_log_td, "update_log.txt"),
+                    encoding="utf-8").read()
+    assert "RuntimeError: boom-log-test" in _crash_txt
+    assert "context=unit-test" in _crash_txt
+    assert "예외 [unit-test]" in _upd_txt
+    assert "boom-log-test" in _upd_txt
+print("종료·예외 로그 및 스레드 안전성 테스트 통과")

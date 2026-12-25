@@ -20,7 +20,9 @@ import shutil
 import ssl
 import subprocess
 import sys
+import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 import zipfile
@@ -106,6 +108,37 @@ def log(message, base=None):
             return
         except Exception:
             time.sleep(0.2 * (attempt + 1))
+
+
+def crash_log_path(base=None):
+    return os.path.join(base or app_dir(), "crash_log.txt")
+
+
+def log_exception(context, exc_type=None, exc_value=None, exc_tb=None,
+                  base=None):
+    """예외 전체 트레이스백을 crash_log.txt에, 요약 1줄을 update_log.txt에 남긴다."""
+    if exc_type is None or exc_value is None:
+        exc_type, exc_value, exc_tb = sys.exc_info()
+    type_name = getattr(exc_type, "__name__", str(exc_type))
+    detail = "".join(traceback.format_exception(
+        exc_type, exc_value, exc_tb)) if exc_type else ""
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    thread_name = threading.current_thread().name
+    header = (f"\n=== [{stamp}] current={current_version(base)} "
+              f"pid={os.getpid()} thread={thread_name} "
+              f"context={context} ===\n")
+    path = crash_log_path(base)
+    for attempt in range(5):
+        try:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(header + detail + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            break
+        except Exception:
+            time.sleep(0.2 * (attempt + 1))
+    log(f"예외 [{context}] thread={thread_name} {type_name}: {exc_value}",
+        base=base)
 
 
 def clean_child_env():
